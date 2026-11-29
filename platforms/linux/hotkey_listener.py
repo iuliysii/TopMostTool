@@ -81,20 +81,29 @@ class LinuxHotkeyListener(HotkeyListener):
         """解析快捷键字符串为按键集合"""
         if not self._hotkey:
             return set()
-        return set(self._hotkey.split('+'))
+        aliases = {
+            'control': 'ctrl',
+            'win': 'super',
+            'meta': 'super',
+            'cmd': 'super',
+            'escape': 'esc',
+            'return': 'enter',
+        }
+        parts = (p.strip().lower() for p in self._hotkey.split('+'))
+        return {aliases.get(p, p) for p in parts if p}
     
     def _key_to_name(self, key) -> str:
         """将按键转换为名称"""
         if isinstance(key, KeyCode):
             char = key.char
             if char:
-                return char.lower()
+                if ' ' <= char <= '~':
+                    return char.lower()
+                if 1 <= ord(char) <= 26:
+                    return chr(ord(char) + 96)
             vk = key.vk
-            if vk:
-                if 96 <= vk <= 105:
-                    return f"f{vk - 95}"
-                if vk == 32:
-                    return 'space'
+            if vk is not None and 0x20 <= vk <= 0x7e:
+                return chr(vk).lower()
             return str(vk)
         
         if isinstance(key, Key):
@@ -114,22 +123,26 @@ class LinuxHotkeyListener(HotkeyListener):
     def _on_press(self, key) -> None:
         """按键按下事件"""
         key_name = self._key_to_name(key)
-        self._pressed_keys.add(key_name)
-        
-        required = self._parse_hotkey()
-        if required and required.issubset(self._pressed_keys):
-            log.info(f"快捷键触发: {self._hotkey!r}")
+        triggered = False
+        with self._lock:
+            self._pressed_keys.add(key_name)
+            required = self._parse_hotkey()
+            if required and required.issubset(self._pressed_keys):
+                log.info(f"快捷键触发: {self._hotkey!r}")
+                self._pressed_keys.clear()
+                triggered = True
+        if triggered:
             threading.Thread(
                 target=self._safe_callback,
                 name="HotkeyCallbackThread",
                 daemon=True,
             ).start()
-            self._pressed_keys.clear()
     
     def _on_release(self, key) -> None:
         """按键释放事件"""
-        key_name = self._key_to_name(key)
-        self._pressed_keys.discard(key_name)
+        with self._lock:
+            key_name = self._key_to_name(key)
+            self._pressed_keys.discard(key_name)
     
     def _safe_callback(self) -> None:
         """安全执行回调"""

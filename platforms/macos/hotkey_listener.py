@@ -21,6 +21,18 @@ except ImportError as e:
 
 log = logging.getLogger(__name__)
 
+_MACOS_VK_MAP = {
+    0: 'a', 1: 's', 2: 'd', 3: 'f', 4: 'h', 5: 'g', 6: 'z', 7: 'x',
+    8: 'c', 9: 'v', 11: 'b', 12: 'q', 13: 'w', 14: 'e', 15: 'r',
+    16: 'y', 17: 't', 18: '1', 19: '2', 20: '3', 21: '4', 22: '6',
+    23: '5', 24: '=', 25: '9', 26: '7', 27: '-', 28: '8', 29: '0',
+    30: ']', 31: 'o', 32: 'u', 33: '[', 34: 'i', 35: 'p', 37: 'l',
+    38: 'j', 39: "'", 40: 'k', 41: ';', 42: '\\', 43: ',', 44: '/',
+    45: 'n', 46: 'm', 47: '.', 49: 'space', 50: '`',
+    122: 'f1', 120: 'f2', 99: 'f3', 118: 'f4', 96: 'f5', 97: 'f6',
+    98: 'f7', 100: 'f8', 101: 'f9', 109: 'f10', 103: 'f11', 111: 'f12',
+}
+
 
 class MacOSHotkeyListener(HotkeyListener):
     """macOS 快捷键监听器实现"""
@@ -80,20 +92,25 @@ class MacOSHotkeyListener(HotkeyListener):
         """解析快捷键字符串为按键集合"""
         if not self._hotkey:
             return set()
-        return set(self._hotkey.split('+'))
+        aliases = {
+            'option': 'alt',
+            'command': 'cmd',
+            'control': 'ctrl',
+        }
+        parts = (p.strip().lower() for p in self._hotkey.split('+'))
+        return {aliases.get(p, p) for p in parts if p}
     
     def _key_to_name(self, key) -> str:
         """将按键转换为名称"""
         if isinstance(key, KeyCode):
             char = key.char
-            if char:
+            if char and 32 <= ord(char) < 127:
                 return char.lower()
             vk = key.vk
-            if vk:
-                if 96 <= vk <= 105:
-                    return f"f{vk - 95}"
-                if vk == 32:
-                    return 'space'
+            if vk is not None and vk in _MACOS_VK_MAP:
+                return _MACOS_VK_MAP[vk]
+            if char and char.isprintable():
+                return char.lower()
             return str(vk)
         
         if isinstance(key, Key):
@@ -113,22 +130,28 @@ class MacOSHotkeyListener(HotkeyListener):
     def _on_press(self, key) -> None:
         """按键按下事件"""
         key_name = self._key_to_name(key)
-        self._pressed_keys.add(key_name)
-        
-        required = self._parse_hotkey()
-        if required and required.issubset(self._pressed_keys):
-            log.info(f"快捷键触发: {self._hotkey!r}")
+        triggered = False
+        with self._lock:
+            self._pressed_keys.add(key_name)
+            required = self._parse_hotkey()
+            if required and required.issubset(self._pressed_keys):
+                log.info(f"快捷键触发: {self._hotkey!r}")
+                self._pressed_keys.clear()
+                triggered = True
+        if triggered:
             threading.Thread(
                 target=self._safe_callback,
                 name="HotkeyCallbackThread",
                 daemon=True,
             ).start()
-            self._pressed_keys.clear()
     
     def _on_release(self, key) -> None:
         """按键释放事件"""
-        key_name = self._key_to_name(key)
-        self._pressed_keys.discard(key_name)
+        with self._lock:
+            key_name = self._key_to_name(key)
+            self._pressed_keys.discard(key_name)
+            if key_name == 'cmd':
+                self._pressed_keys &= {'ctrl', 'alt', 'shift', 'cmd', 'super'}
     
     def _safe_callback(self) -> None:
         """安全执行回调"""

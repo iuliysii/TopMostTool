@@ -12,10 +12,10 @@ from core.i18n import t
 
 log = logging.getLogger(__name__)
 
-_dialog_result: Optional[str] = None
+_dialog_open: bool = False
 
 
-def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
+def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
     """
     显示快捷键设置对话框
     
@@ -25,14 +25,26 @@ def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
     Returns:
         新快捷键，如果取消则返回 None
     """
-    global _dialog_result
-    _dialog_result = None
+    global _dialog_open
+    if _dialog_open:
+        return None
+    _dialog_open = True
+    result = [None]
     
-    dialog = tk.Toplevel()
+    root = None
+    if parent is None:
+        root = tk.Tk()
+        root.withdraw()
+        master = root
+    else:
+        master = parent
+
+    dialog = tk.Toplevel(master)
     dialog.title(t('hotkey_dialog.title'))
     dialog.geometry("350x280")
     dialog.resizable(False, False)
-    dialog.transient()
+    if parent is not None:
+        dialog.transient(parent)
     dialog.grab_set()
     
     frame = ttk.Frame(dialog, padding="20")
@@ -63,6 +75,7 @@ def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
     
     is_recording = [False]
     recorded_keys = []
+    modifiers = {'ctrl', 'alt', 'shift', 'win', 'super'}
     
     def start_recording():
         is_recording[0] = True
@@ -85,9 +98,13 @@ def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
             key = 'shift'
         elif key in ('win_l', 'win_r'):
             key = 'win'
+        elif key in ('super_l', 'super_r', 'meta_l', 'meta_r'):
+            key = 'super'
         elif key == 'space':
             key = 'space'
         elif key.startswith('f') and key[1:].isdigit():
+            key = key
+        elif len(key) == 1 and key.isalnum():
             key = key
         else:
             return
@@ -96,12 +113,12 @@ def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
             recorded_keys.append(key)
             hotkey_var.set('+'.join(k.upper() for k in recorded_keys))
         
-        if len(recorded_keys) >= 2 or key in ('space',) or (key.startswith('f') and len(recorded_keys) >= 1):
+        if any(k not in modifiers for k in recorded_keys):
             is_recording[0] = False
             record_btn.config(text=t('hotkey_dialog.start_recording'))
     
     def on_key_release(event):
-        if is_recording[0] and len(recorded_keys) >= 1:
+        if is_recording[0] and any(k not in modifiers for k in recorded_keys):
             is_recording[0] = False
             record_btn.config(text=t('hotkey_dialog.start_recording'))
     
@@ -132,21 +149,19 @@ def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
     button_frame.pack(fill=tk.X, pady=(15, 0))
     
     def on_ok():
-        global _dialog_result
         new_hotkey = hotkey_var.get().lower()
-        if new_hotkey and '+' in new_hotkey:
-            parts = new_hotkey.split('+')
-            valid_modifiers = {'ctrl', 'alt', 'shift', 'win'}
-            has_modifier = any(p in valid_modifiers for p in parts)
-            if has_modifier and len(parts) >= 2:
-                _dialog_result = new_hotkey
-            else:
-                from tkinter import messagebox
-                messagebox.showwarning(
-                    t('hotkey_dialog.invalid_title'),
-                    t('hotkey_dialog.invalid_message')
-                )
-                return
+        parts = new_hotkey.split('+') if new_hotkey and '+' in new_hotkey else []
+        valid_modifiers = {'ctrl', 'alt', 'shift', 'win'}
+        has_modifier = any(p in valid_modifiers for p in parts)
+        if has_modifier and len(parts) >= 2:
+            result[0] = new_hotkey
+        else:
+            from tkinter import messagebox
+            messagebox.showwarning(
+                t('hotkey_dialog.invalid_title'),
+                t('hotkey_dialog.invalid_message')
+            )
+            return
         dialog.destroy()
     
     def on_cancel():
@@ -158,6 +173,11 @@ def show_hotkey_dialog(current_hotkey: str) -> Optional[str]:
     cancel_btn = ttk.Button(button_frame, text=t('hotkey_dialog.cancel'), command=on_cancel)
     cancel_btn.pack(side=tk.RIGHT)
     
-    dialog.wait_window()
+    try:
+        dialog.wait_window()
+    finally:
+        if root is not None:
+            root.destroy()
+        _dialog_open = False
     
-    return _dialog_result
+    return result[0]

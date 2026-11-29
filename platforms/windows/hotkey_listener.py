@@ -27,6 +27,7 @@ class WindowsHotkeyListener(HotkeyListener):
     def __init__(self):
         self._hotkey: Optional[str] = None
         self._callback: Optional[Callable] = None
+        self._hook: Optional[Callable] = None
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
@@ -80,25 +81,27 @@ class WindowsHotkeyListener(HotkeyListener):
         """注册快捷键钩子"""
         if not self._hotkey or not self._callback:
             return
-        try:
-            keyboard.add_hotkey(
-                self._hotkey,
-                self._on_triggered,
-                suppress=False,
-            )
-            log.debug(f"已注册快捷键: {self._hotkey!r}")
-        except Exception as e:
-            log.error(f"注册快捷键失败 {self._hotkey!r}: {e}")
+        self._hook = keyboard.add_hotkey(
+            self._hotkey,
+            self._on_triggered,
+            suppress=False,
+        )
+        log.debug(f"已注册快捷键: {self._hotkey!r}")
     
     def _unregister(self) -> None:
         """注销快捷键钩子"""
-        if not self._hotkey:
+        if self._hook is None and not self._hotkey:
             return
         try:
-            keyboard.remove_hotkey(self._hotkey)
+            if self._hook is not None:
+                keyboard.remove_hotkey(self._hook)
+            else:
+                keyboard.remove_hotkey(self._hotkey)
             log.debug(f"已注销快捷键: {self._hotkey!r}")
         except Exception as e:
             log.debug(f"注销快捷键时忽略异常 {self._hotkey!r}: {e}")
+        finally:
+            self._hook = None
     
     def _on_triggered(self) -> None:
         """快捷键触发回调"""
@@ -120,6 +123,8 @@ class WindowsHotkeyListener(HotkeyListener):
     def _listen_loop(self) -> None:
         """监听线程主循环"""
         with self._lock:
+            if self._stop_event.is_set():
+                return
             self._register()
         self._stop_event.wait()
         log.debug("listen_loop 退出")

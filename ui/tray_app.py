@@ -3,8 +3,10 @@ tray_app.py  —  系统托盘应用模块
 支持动态菜单、设置界面、状态同步、多语言、跨平台
 """
 
+import json
 import logging
 import os
+import subprocess
 import sys
 import threading
 from typing import Callable, Optional
@@ -39,12 +41,15 @@ class TrayApp:
     def __init__(
         self,
         on_clear_all: Optional[Callable] = None,
+        on_unpin_window: Optional[Callable[[int], None]] = None,
         on_quit: Optional[Callable] = None,
         on_hotkey_change: Optional[Callable[[str], None]] = None,
     ):
         self.on_clear_all = on_clear_all
+        self.on_unpin_window = on_unpin_window
         self.on_quit = on_quit
         self.on_hotkey_change = on_hotkey_change
+        self._window_manager = None
         
         self._menu_cache: Optional[list] = None
         self._menu_cache_time: float = 0
@@ -128,8 +133,9 @@ class TrayApp:
         from platforms import get_window_manager
         
         try:
-            window_manager = get_window_manager()
-            topmost_windows = window_manager.get_topmost_windows()
+            if self._window_manager is None:
+                self._window_manager = get_window_manager()
+            topmost_windows = self._window_manager.get_topmost_windows()
         except Exception:
             topmost_windows = []
         
@@ -188,9 +194,12 @@ class TrayApp:
         def callback(icon, item):
             def task():
                 try:
-                    from platforms import get_window_manager
-                    window_manager = get_window_manager()
-                    window_manager.set_topmost(hwnd, False)
+                    if self.on_unpin_window is not None:
+                        self.on_unpin_window(hwnd)
+                    else:
+                        from platforms import get_window_manager
+                        window_manager = get_window_manager()
+                        window_manager.set_topmost(hwnd, False)
                     icon.update_menu()
                 except Exception as e:
                     log.error(f"取消置顶失败 hwnd={hwnd}: {e}")
@@ -199,8 +208,10 @@ class TrayApp:
     
     def _on_clear_all_click(self, icon, item):
         if self.on_clear_all:
-            threading.Thread(target=self.on_clear_all, daemon=True).start()
-            icon.update_menu()
+            def task():
+                self.on_clear_all()
+                icon.update_menu()
+            threading.Thread(target=task, daemon=True).start()
     
     def _on_quit_click(self, icon, item):
         def task():
@@ -224,10 +235,19 @@ class TrayApp:
     def _show_settings(self, icon, item):
         def task():
             try:
-                from ui.settings_window import show_settings_window
-                show_settings_window(self, config_manager.get())
-            except ImportError:
-                self.notify(t('tray.settings'), "设置界面暂不可用")
+                res = subprocess.run(
+                    [sys.executable, "-m", "ui.dialog_runner", "settings"],
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                    cwd=ROOT_DIR,
+                )
+                if res.returncode != 0:
+                    log.error(f"打开设置窗口失败 (exit {res.returncode}): {res.stderr.strip()}")
+                    return
+                json.loads(res.stdout.strip().splitlines()[-1])
+                config_manager.load()
+                icon.update_menu()
             except Exception as e:
                 log.error(f"打开设置窗口失败: {e}")
         threading.Thread(target=task, daemon=True).start()
@@ -235,13 +255,21 @@ class TrayApp:
     def _show_hotkey_settings(self, icon, item):
         def task():
             try:
-                from ui.hotkey_dialog import show_hotkey_dialog
-                new_hotkey = show_hotkey_dialog(config_manager.get().hotkey)
+                res = subprocess.run(
+                    [sys.executable, "-m", "ui.dialog_runner", "hotkey", config_manager.get().hotkey],
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                    cwd=ROOT_DIR,
+                )
+                if res.returncode != 0:
+                    log.error(f"打开快捷键设置失败 (exit {res.returncode}): {res.stderr.strip()}")
+                    return
+                data = json.loads(res.stdout.strip().splitlines()[-1])
+                new_hotkey = data.get("hotkey")
                 if new_hotkey and self.on_hotkey_change:
                     self.on_hotkey_change(new_hotkey)
                     icon.update_menu()
-            except ImportError:
-                self.notify(t('tray.settings'), "请通过配置文件修改快捷键")
             except Exception as e:
                 log.error(f"打开快捷键设置失败: {e}")
         threading.Thread(target=task, daemon=True).start()

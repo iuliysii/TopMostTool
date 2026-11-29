@@ -50,16 +50,17 @@ class WindowManager(ABC):
         """
         pass
     
-    def toggle_topmost(self, hwnd: int) -> bool:
+    def toggle_topmost(self, hwnd: int) -> Optional[bool]:
         """
         切换窗口置顶状态
         
         Returns:
-            切换后的置顶状态
+            切换后的置顶状态，操作失败时返回 None
         """
         current = self.is_topmost(hwnd)
         target = not current
-        self.set_topmost(hwnd, target)
+        if not self.set_topmost(hwnd, target):
+            return None
         return target
     
     @abstractmethod

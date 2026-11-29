@@ -5,6 +5,7 @@ Windows 窗口管理器
 
 import ctypes
 import logging
+import os
 import sys
 from typing import List, Optional
 
@@ -97,7 +98,7 @@ class WindowsWindowManager(WindowManager):
                 log.warning(f"set_topmost: 无效窗口句柄 hwnd={hwnd}")
                 return False
             log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
-            if not self._is_admin:
+            if error_code == 5 and not self._is_admin:
                 raise PermissionError(
                     f"无法操作窗口: {title!r}，请以管理员运行"
                 ) from e
@@ -117,7 +118,17 @@ class WindowsWindowManager(WindowManager):
                 ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
                 if not (ex_style & WS_EX_TOPMOST):
                     return
+                if (ex_style & win32con.WS_EX_TOOLWINDOW) and not (ex_style & win32con.WS_EX_APPWINDOW):
+                    return
                 _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                if pid == os.getpid():
+                    return
+                try:
+                    class_name = win32gui.GetClassName(hwnd)
+                except Exception:
+                    class_name = ""
+                if class_name in ("Shell_TrayWnd", "Progman"):
+                    return
                 result.append({"hwnd": hwnd, "title": title, "pid": pid})
             except Exception as e:
                 log.debug(f"枚举窗口跳过 hwnd={hwnd}: {e}")

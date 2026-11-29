@@ -80,12 +80,20 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
     hotkey_label = ttk.Label(hotkey_frame, text=t('settings.current_hotkey', hotkey=config.hotkey.upper()))
     hotkey_label.pack(side=tk.LEFT, padx=(0, 10))
     
+    def _make_about_text(hotkey: str) -> str:
+        return f"""{t('settings.version', version=config.version)}
+{t('settings.author')}
+{t('settings.license')}
+
+{t('settings.hotkey_hint', hotkey=hotkey.upper())}"""
+    
     def change_hotkey():
         from ui.hotkey_dialog import show_hotkey_dialog
         new_hotkey = show_hotkey_dialog(config.hotkey)
         if new_hotkey:
             hotkey_label.config(text=t('settings.current_hotkey', hotkey=new_hotkey.upper()))
-            if tray.on_hotkey_change:
+            about_label.config(text=_make_about_text(new_hotkey))
+            if tray is not None and tray.on_hotkey_change:
                 tray.on_hotkey_change(new_hotkey)
     
     change_btn = ttk.Button(hotkey_frame, text=t('settings.change'), command=change_hotkey)
@@ -94,11 +102,7 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
     about_frame = ttk.LabelFrame(main_frame, text=t('settings.about'), padding="10")
     about_frame.pack(fill=tk.X, pady=(0, 15))
     
-    about_text = f"""{t('settings.version', version=config.version)}
-{t('settings.author')}
-{t('settings.license')}
-
-{t('settings.hotkey_hint', hotkey=config.hotkey.upper())}"""
+    about_text = _make_about_text(config.hotkey)
     
     about_label = ttk.Label(about_frame, text=about_text, justify=tk.LEFT)
     about_label.pack(anchor=tk.W)

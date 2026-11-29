@@ -9,13 +9,14 @@ from typing import List, Optional
 from platforms.base import WindowManager
 
 try:
-    from AppKit import NSWorkspace, NSApplicationActivationPolicyRegular
-    from Cocoa import NSRunningApplication
+    from AppKit import NSWorkspace
     from Quartz import (
         CGWindowListCopyWindowInfo,
         kCGNullWindowID,
         CGWindowLevelForKey,
-        kCGFloatingWindowLevel,
+        kCGFloatingWindowLevelKey,
+        kCGWindowListOptionOnScreenOnly,
+        kCGWindowListExcludeDesktopElements,
     )
 except ImportError as e:
     raise ImportError(
@@ -26,7 +27,7 @@ except ImportError as e:
 
 log = logging.getLogger(__name__)
 
-FLOATING_WINDOW_LEVEL = CGWindowLevelForKey(kCGFloatingWindowLevel)
+FLOATING_WINDOW_LEVEL = CGWindowLevelForKey(kCGFloatingWindowLevelKey)
 
 
 class MacOSWindowManager(WindowManager):
@@ -62,14 +63,21 @@ class MacOSWindowManager(WindowManager):
     def _get_window_info(self, pid: int) -> Optional[dict]:
         """获取指定 PID 的窗口信息"""
         try:
-            options = 0x100 | 0x1
+            options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
             window_list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
+            if not window_list:
+                return None
             
+            best_window = None
+            min_level = None
             for window in window_list:
                 window_pid = window.get('kCGWindowOwnerPID', 0)
                 if window_pid == pid:
-                    return window
-            return None
+                    level = window.get('kCGWindowLayer', 0)
+                    if min_level is None or level < min_level:
+                        min_level = level
+                        best_window = window
+            return best_window
         except Exception as e:
             log.error(f"_get_window_info 异常 pid={pid}: {e}")
             return None
@@ -89,52 +97,40 @@ class MacOSWindowManager(WindowManager):
     
     def set_topmost(self, hwnd: int, on: bool) -> bool:
         """设置窗口置顶状态"""
-        try:
-            app = NSRunningApplication.runningApplicationWithProcessIdentifier_(hwnd)
-            if app is None:
-                log.warning(f"找不到进程 pid={hwnd}")
-                return False
-            
-            title = self._get_app_title(app)
-            action = "置顶" if on else "取消置顶"
-            
-            if on:
-                success = app.setActivationPolicy_(NSApplicationActivationPolicyRegular)
-                if success:
-                    app.activateWithOptions_(0)
-            else:
-                success = True
-            
-            if success:
-                log.info(f"{action}成功: pid={hwnd}  title={title!r}")
-            else:
-                log.warning(f"{action}失败: pid={hwnd}  title={title!r}")
-            
-            return success
-        except Exception as e:
-            log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
-            return False
+        action = "置顶" if on else "取消置顶"
+        log.warning(
+            f"macOS 公有 API 限制：不支持跨进程修改其他应用窗口层级，"
+            f"无法{action}窗口 (pid={hwnd})"
+        )
+        return False
     
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""
         result: List[dict] = []
         
         try:
-            options = 0x100 | 0x1
+            options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
             window_list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
+            if not window_list:
+                return result
             
+            seen_pids = set()
             for window in window_list:
                 try:
                     window_level = window.get('kCGWindowLayer', 0)
-                    if window_level < FLOATING_WINDOW_LEVEL:
+                    if window_level < FLOATING_WINDOW_LEVEL or window_level >= 25:
                         continue
                     
                     pid = window.get('kCGWindowOwnerPID', 0)
+                    if pid in seen_pids:
+                        continue
+                    
                     title = window.get('kCGWindowName', '') or window.get('kCGWindowOwnerName', '')
                     
                     if not title:
                         continue
                     
+                    seen_pids.add(pid)
                     result.append({
                         "hwnd": pid,
                         "title": title,

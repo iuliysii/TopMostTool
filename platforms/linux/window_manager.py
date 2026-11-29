@@ -5,6 +5,7 @@ Linux 窗口管理器
 """
 
 import logging
+import threading
 from typing import List, Optional
 
 from platforms.base import WindowManager
@@ -28,6 +29,7 @@ class LinuxWindowManager(WindowManager):
     """Linux 窗口管理器实现 (基于 EWMH)"""
     
     def __init__(self):
+        self._lock = threading.RLock()
         try:
             self._display = display.Display()
             self._ewmh = EWMH(self._display)
@@ -40,6 +42,8 @@ class LinuxWindowManager(WindowManager):
         """获取窗口标题"""
         try:
             title = self._ewmh.getWmName(window)
+            if not title:
+                title = window.get_wm_name()
             if title:
                 if isinstance(title, bytes):
                     return title.decode('utf-8', errors='ignore')
@@ -58,102 +62,105 @@ class LinuxWindowManager(WindowManager):
     
     def get_foreground_window(self) -> tuple[int, str]:
         """获取当前焦点窗口"""
-        try:
-            window = self._ewmh.getActiveWindow()
-            if window is None:
-                log.warning("无法获取活动窗口")
+        with self._lock:
+            try:
+                window = self._ewmh.getActiveWindow()
+                if window is None:
+                    log.warning("无法获取活动窗口")
+                    return 0, ""
+                
+                window_id = window.id
+                title = self._get_window_title(window)
+                
+                log.info(f"当前焦点窗口: wid={window_id}  title={title!r}")
+                return window_id, title
+            except Exception as e:
+                log.error(f"get_foreground_window 异常: {e}")
                 return 0, ""
-            
-            window_id = window.id
-            title = self._get_window_title(window)
-            
-            log.info(f"当前焦点窗口: wid={window_id}  title={title!r}")
-            return window_id, title
-        except Exception as e:
-            log.error(f"get_foreground_window 异常: {e}")
-            return 0, ""
     
     def is_topmost(self, hwnd: int) -> bool:
         """判断窗口是否置顶"""
-        try:
-            window = self._display.create_resource_object('window', hwnd)
-            
-            state = self._ewmh.getWmState(window)
-            if state:
-                state_names = state[1] if len(state) > 1 else []
-                return '_NET_WM_STATE_ABOVE' in state_names
-            
-            return False
-        except Exception as e:
-            log.error(f"is_topmost 异常 hwnd={hwnd}: {e}")
-            return False
+        with self._lock:
+            try:
+                window = self._display.create_resource_object('window', hwnd)
+                
+                states = self._ewmh.getWmState(window, str=True) or []
+                return '_NET_WM_STATE_ABOVE' in states
+            except Exception as e:
+                log.error(f"is_topmost 异常 hwnd={hwnd}: {e}")
+                return False
     
     def set_topmost(self, hwnd: int, on: bool) -> bool:
         """设置窗口置顶状态"""
-        try:
-            window = self._display.create_resource_object('window', hwnd)
-            title = self._get_window_title(window)
-            action = "置顶" if on else "取消置顶"
-            
-            state = self._ewmh.getWmState(window)
-            current_states = state[1] if state and len(state) > 1 else []
-            
-            if on:
-                if '_NET_WM_STATE_ABOVE' not in current_states:
-                    self._ewmh.setWmState(window, 1, '_NET_WM_STATE_ABOVE')
-                    self._ewmh.display.flush()
-            else:
-                if '_NET_WM_STATE_ABOVE' in current_states:
-                    self._ewmh.setWmState(window, 0, '_NET_WM_STATE_ABOVE')
-                    self._ewmh.display.flush()
-            
-            log.info(f"{action}成功: wid={hwnd}  title={title!r}")
-            return True
-        except Exception as e:
-            log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
-            return False
+        with self._lock:
+            try:
+                window = self._display.create_resource_object('window', hwnd)
+                title = self._get_window_title(window)
+                action = "置顶" if on else "取消置顶"
+                
+                states = self._ewmh.getWmState(window, str=True) or []
+                
+                if on:
+                    if '_NET_WM_STATE_ABOVE' not in states:
+                        self._ewmh.setWmState(window, 1, '_NET_WM_STATE_ABOVE')
+                        self._ewmh.display.flush()
+                else:
+                    if '_NET_WM_STATE_ABOVE' in states:
+                        self._ewmh.setWmState(window, 0, '_NET_WM_STATE_ABOVE')
+                        self._ewmh.display.flush()
+                
+                log.info(f"{action}成功: wid={hwnd}  title={title!r}")
+                return True
+            except Exception as e:
+                log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
+                return False
     
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""
-        result: List[dict] = []
-        
-        try:
-            windows = self._ewmh.getClientList()
+        with self._lock:
+            result: List[dict] = []
             
-            for window in windows:
-                try:
-                    state = self._ewmh.getWmState(window)
-                    if not state:
-                        continue
-                    
-                    state_names = state[1] if len(state) > 1 else []
-                    if '_NET_WM_STATE_ABOVE' not in state_names:
-                        continue
-                    
-                    title = self._get_window_title(window)
-                    if not title:
-                        continue
-                    
-                    pid = self._get_window_pid(window)
-                    
-                    result.append({
-                        "hwnd": window.id,
-                        "title": title,
-                        "pid": pid
-                    })
-                except Exception as e:
-                    log.debug(f"处理窗口信息时跳过: {e}")
+            try:
+                windows = self._ewmh.getClientList() or []
+                
+                for window in windows:
+                    try:
+                        states = self._ewmh.getWmState(window, str=True) or []
+                        if '_NET_WM_STATE_ABOVE' not in states:
+                            continue
+                        
+                        title = self._get_window_title(window)
+                        
+                        pid = self._get_window_pid(window)
+                        
+                        result.append({
+                            "hwnd": window.id,
+                            "title": title,
+                            "pid": pid
+                        })
+                    except Exception as e:
+                        log.debug(f"处理窗口信息时跳过: {e}")
+                
+                log.info(f"当前置顶窗口数量: {len(result)}")
+            except Exception as e:
+                log.error(f"get_topmost_windows 异常: {e}")
             
-            log.info(f"当前置顶窗口数量: {len(result)}")
-        except Exception as e:
-            log.error(f"get_topmost_windows 异常: {e}")
-        
-        return result
+            return result
     
-    def __del__(self):
-        """清理资源"""
+    def close(self) -> None:
+        """显式关闭 Display 连接（退出时调用，可重复调用）"""
         try:
-            if hasattr(self, '_display') and self._display:
+            if hasattr(self, '_lock'):
+                with self._lock:
+                    if getattr(self, '_display', None) is not None:
+                        self._display.close()
+                        self._display = None
+            elif getattr(self, '_display', None) is not None:
                 self._display.close()
+                self._display = None
         except Exception:
             pass
+
+    def __del__(self):
+        """清理资源"""
+        self.close()

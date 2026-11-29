@@ -84,7 +84,7 @@ class TestWindowManagerInterface(unittest.TestCase):
                 return False
             
             def set_topmost(self, hwnd, on):
-                pass
+                return True
             
             def get_topmost_windows(self):
                 return []
