@@ -3,13 +3,16 @@ config_manager.py  —  配置管理模块
 支持配置验证、批量更新、热重载、类型安全
 """
 
+import inspect
 import json
 import logging
 import os
 import sys
-import winreg
 from dataclasses import dataclass, asdict, field
-from typing import Any, Optional, Callable, List
+from typing import Any, Optional, Callable, List, ClassVar
+
+if sys.platform == "win32":
+    import winreg
 
 log = logging.getLogger(__name__)
 
@@ -24,14 +27,14 @@ class AppConfig:
     language: str = "zh_CN"
     version: str = "1.1"
     
-    VALID_HOTKEYS: tuple = (
+    VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
         "ctrl+f5", "ctrl+f6", "ctrl+f7", "ctrl+f8", "ctrl+f9",
         "ctrl+f10", "ctrl+f11", "ctrl+f12", "alt+space", "alt+f1",
         "win+t", "ctrl+alt+t", "ctrl+shift+t"
     )
     
-    VALID_LANGUAGES: tuple = ("zh_CN", "en")
+    VALID_LANGUAGES: ClassVar[tuple] = ("zh_CN", "en")
     
     def __post_init__(self):
         self.hotkey = self._normalize_hotkey(self.hotkey)
@@ -87,7 +90,11 @@ class AppConfig:
         if not isinstance(data, dict):
             return cls()
         
-        valid_keys = {f.name for f in cls.__dataclass_fields__.values()}
+        # 只接受 __init__ 的参数名。__dataclass_fields__ 在 Python 3.12
+        # 仍包含 ClassVar 常量，直接用它过滤会把旧 config.json 里残留的
+        # VALID_HOTKEYS/VALID_LANGUAGES 传进 __init__ 导致 TypeError，
+        # 整个配置被静默丢回默认值。
+        valid_keys = set(inspect.signature(cls).parameters)
         filtered = {k: v for k, v in data.items() if k in valid_keys}
         
         try:
