@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.9] - 2026-12-08
+
+### Fixed
+- 修复 macOS / Linux 启动时因 Windows 专用模块导入导致失败的问题，并避免无关配置常量写入 `config.json`。
+- 修复多平台窗口置顶、热键处理、窗口枚举、线程安全及托盘设置对话框相关问题。
+
 ## [1.1.0] - 2026-01-XX
 
 ### Added
