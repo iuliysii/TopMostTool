@@ -109,12 +109,39 @@ class LinuxWindowManager(WindowManager):
                         self._ewmh.setWmState(window, 0, '_NET_WM_STATE_ABOVE')
                         self._ewmh.display.flush()
                 
+                # 回读验证：WM 可能忽略 _NET_WM_STATE 请求
+                actual = '_NET_WM_STATE_ABOVE' in (self._ewmh.getWmState(window, str=True) or [])
+                if actual != on:
+                    log.warning(f"{action}未生效: wid={hwnd} title={title!r} actual_above={actual}")
+                    return False
                 log.info(f"{action}成功: wid={hwnd}  title={title!r}")
                 return True
             except Exception as e:
                 log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
                 return False
     
+    def get_window_pid(self, hwnd: int) -> int:
+        with self._lock:
+            try:
+                window = self._display.create_resource_object('window', hwnd)
+                return self._get_window_pid(window)
+            except Exception:
+                return 0
+
+    def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
+        if not hwnd:
+            return False
+        with self._lock:
+            try:
+                window = self._display.create_resource_object('window', hwnd)
+                # 读属性验证窗口还存在（已销毁会抛 BadWindow）
+                window.get_attributes()
+                if pid:
+                    return self._get_window_pid(window) == pid
+                return True
+            except Exception:
+                return False
+
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""
         with self._lock:

@@ -17,6 +17,56 @@ if sys.platform == "win32":
 log = logging.getLogger(__name__)
 
 
+
+# 系统/常用软件保留组合，注册成全局置顶键会劫持正常操作，一律拒绝
+RESERVED_HOTKEYS = frozenset({
+    "alt+f4", "alt+tab", "alt+esc", "alt+space",
+    "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a",
+    "ctrl+s", "ctrl+f", "ctrl+p", "ctrl+n", "ctrl+o", "ctrl+w",
+    "ctrl+t", "ctrl+r", "ctrl+q", "ctrl+alt+delete", "ctrl+alt+del",
+    "ctrl+shift+esc", "ctrl+shift+escape", "win+l", "win+d",
+    "win+e", "win+r", "win+tab", "cmd+q", "cmd+c", "cmd+v",
+    "cmd+x", "cmd+z", "cmd+a", "cmd+s", "cmd+tab",
+})
+# alt+space 是 VALID_HOTKEYS 里的历史预设，但它是 Windows 系统菜单键，
+# 从保留表移除以免自相矛盾——实际仍不推荐，见 README 说明。
+RESERVED_HOTKEYS = RESERVED_HOTKEYS - {"alt+space"}
+
+_MODIFIERS = frozenset({"ctrl", "alt", "shift", "win", "cmd", "super"})
+_STRONG_MODIFIERS = frozenset({"ctrl", "alt", "win", "cmd", "super"})
+_MAIN_KEYS = frozenset(
+    {"space", "tab", "enter", "esc", "escape", "home", "end",
+     "pageup", "pagedown", "insert", "delete", "backspace"}
+    | {f"f{i}" for i in range(1, 13)}
+    | {chr(c) for c in range(ord("a"), ord("z") + 1)}
+    | {str(i) for i in range(10)}
+)
+
+
+def validate_hotkey(hotkey) -> bool:
+    """快捷键合法性校验（配置与对话框共用）。
+
+    规则：字符串；至少一个强修饰键（ctrl/alt/win/cmd/super，
+    shift 单独不算——shift+字母就是打字）；恰好一个主键；
+    修饰键不重复；不在系统保留组合表内。
+    """
+    if not isinstance(hotkey, str):
+        return False
+    parts = [p.strip() for p in hotkey.lower().strip().split("+") if p.strip()]
+    if len(parts) < 2 or len(parts) != len(set(parts)):
+        return False
+    modifiers = [p for p in parts if p in _MODIFIERS]
+    main_keys = [p for p in parts if p not in _MODIFIERS]
+    if len(main_keys) != 1 or main_keys[0] not in _MAIN_KEYS:
+        return False
+    if not any(m in _STRONG_MODIFIERS for m in modifiers):
+        return False
+    # 规范序（修饰键按固定序 + 主键）后查保留表，避免顺序绕过
+    order = ["ctrl", "alt", "shift", "win", "cmd", "super"]
+    canonical = "+".join(sorted(modifiers, key=order.index) + main_keys)
+    return canonical not in RESERVED_HOTKEYS
+
+
 @dataclass
 class AppConfig:
     """应用配置数据类，提供类型安全的配置访问"""
@@ -25,7 +75,7 @@ class AppConfig:
     notify_on_topmost: bool = True
     show_title_prefix: bool = False
     language: str = "zh_CN"
-    version: str = "1.1"
+    version: str = "1.2.0"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
@@ -40,9 +90,9 @@ class AppConfig:
         self.hotkey = self._normalize_hotkey(self.hotkey)
         self._validate()
     
-    def _normalize_hotkey(self, hotkey: str) -> str:
+    def _normalize_hotkey(self, hotkey) -> str:
         """规范化快捷键格式"""
-        if not hotkey:
+        if not isinstance(hotkey, str) or not hotkey.strip():
             return "ctrl+space"
         return hotkey.lower().strip()
     
@@ -58,14 +108,8 @@ class AppConfig:
     
     def is_valid_hotkey(self) -> bool:
         """检查快捷键是否有效"""
-        if self.hotkey in self.VALID_HOTKEYS:
-            return True
-        parts = self.hotkey.split('+')
-        if len(parts) < 2:
-            return False
-        valid_modifiers = {'ctrl', 'alt', 'shift', 'win', 'cmd', 'super'}
-        return any(p in valid_modifiers for p in parts)
-    
+        return validate_hotkey(self.hotkey)
+
     def validate_and_fix(self) -> List[str]:
         """验证并修复配置，返回警告列表"""
         warnings = []
@@ -96,6 +140,17 @@ class AppConfig:
         # 整个配置被静默丢回默认值。
         valid_keys = set(inspect.signature(cls).parameters)
         filtered = {k: v for k, v in data.items() if k in valid_keys}
+        # 坏类型直接丢弃回默认值，避免 int/list 等污染后续逻辑崩溃
+        defaults = cls()
+        for key, value in list(filtered.items()):
+            expected = type(getattr(defaults, key))
+            if expected is bool:
+                if not isinstance(value, bool):
+                    log.warning(f"Config {key} type {type(value).__name__} invalid, using default")
+                    del filtered[key]
+            elif not isinstance(value, expected):
+                log.warning(f"Config {key} type {type(value).__name__} invalid, using default")
+                del filtered[key]
         
         try:
             return cls(**filtered)
@@ -204,6 +259,21 @@ def update(**kwargs) -> bool:
             log.warning(f"Unknown config key: {key}")
             continue
         
+        # 类型与取值校验：坏值拒绝写入，不静默污染配置
+        expected = type(getattr(config, key))
+        if expected is bool:
+            if not isinstance(value, bool):
+                log.warning(f"Config update rejected: {key} must be bool")
+                continue
+        elif not isinstance(value, expected):
+            log.warning(f"Config update rejected: {key} must be {expected.__name__}")
+            continue
+        if key == "hotkey" and not validate_hotkey(value):
+            log.warning(f"Config update rejected: invalid hotkey {value!r}")
+            continue
+        if key == "language" and value not in AppConfig.VALID_LANGUAGES:
+            log.warning(f"Config update rejected: invalid language {value!r}")
+            continue
         old_value = getattr(config, key)
         if old_value != value:
             try:
@@ -245,7 +315,7 @@ def set_autostart(enable: bool) -> None:
     key_name = "TopMostTool"
     
     if getattr(sys, 'frozen', False):
-        app_path = sys.executable
+        app_path = f'"{sys.executable}"'
     else:
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         main_script = os.path.join(project_root, "main.py")

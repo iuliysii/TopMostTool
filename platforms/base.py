@@ -9,6 +9,17 @@ from typing import Callable, Optional, List
 
 class WindowManager(ABC):
     """窗口管理器抽象基类"""
+
+    #: 本平台是否真的能跨进程置顶（macOS 公有 API 不支持，为 False）
+    supports_topmost: bool = True
+
+    def get_window_pid(self, hwnd: int) -> int:
+        """窗口所属进程 pid，未知返回 0"""
+        return 0
+
+    def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
+        """句柄是否仍指向当初那个窗口（pid 不符视为句柄已被复用）"""
+        return bool(hwnd)
     
     @abstractmethod
     def get_foreground_window(self) -> tuple[int, str]:

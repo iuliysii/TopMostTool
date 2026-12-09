@@ -8,7 +8,7 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 from config import config_manager
-from core.i18n import set_language
+from core.i18n import init as init_i18n
 
 
 def main() -> None:
@@ -17,8 +17,9 @@ def main() -> None:
 
     mode = sys.argv[1]
     config = config_manager.load()
-    if getattr(config, "language", None):
-        set_language(config.language)
+    # 必须 init：set_language(默认 zh_CN) 会因与默认值相同提前返回，
+    # 翻译从未加载，对话框全是键名
+    init_i18n(getattr(config, "language", None))
 
     if mode == "hotkey":
         current_hotkey = sys.argv[2] if len(sys.argv) > 2 else config.hotkey
@@ -37,7 +38,7 @@ def main() -> None:
         show_settings_window(None, config)
         after_cfg = config_manager.load()
         after = (after_cfg.notify_on_topmost, after_cfg.show_title_prefix, after_cfg.hotkey)
-        print(json.dumps({"saved": before != after}))
+        print(json.dumps({"saved": before != after, "hotkey": after_cfg.hotkey}))
     else:
         sys.exit(1)
 

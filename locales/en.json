@@ -16,7 +16,11 @@
     "all_unpinned": "All windows unpinned",
     "windows_restored": "All windows restored to normal",
     "permission_denied": "Permission denied",
-    "run_as_admin": "Please run as administrator"
+    "run_as_admin": "Please run as administrator",
+    "pin_failed": "Pin failed",
+    "unsupported": "Pinning unsupported",
+    "unsupported_macos": "macOS public APIs cannot pin other apps windows",
+    "hotkey_failed": "Hotkey update failed, previous hotkey kept"
   },
   "settings": {
     "title": "TopMost Tool Settings",

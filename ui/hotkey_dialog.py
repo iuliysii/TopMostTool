@@ -150,10 +150,8 @@ def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
     
     def on_ok():
         new_hotkey = hotkey_var.get().lower()
-        parts = new_hotkey.split('+') if new_hotkey and '+' in new_hotkey else []
-        valid_modifiers = {'ctrl', 'alt', 'shift', 'win'}
-        has_modifier = any(p in valid_modifiers for p in parts)
-        if has_modifier and len(parts) >= 2:
+        from config.config_manager import validate_hotkey
+        if validate_hotkey(new_hotkey):
             result[0] = new_hotkey
         else:
             from tkinter import messagebox

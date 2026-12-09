@@ -4,15 +4,15 @@
 
 <div align="center">
 
-**一个轻量的跨平台窗口置顶工具**
+**一个轻量的窗口置顶工具（Windows / Linux）**
 
 按一个快捷键，让任意窗口始终显示在最前面
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/iuliysii/TopMostTool)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-blue)](https://github.com/iuliysii/TopMostTool)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/iuliysii/TopMostTool?color=orange)](https://github.com/iuliysii/TopMostTool/releases)
-[![Tests](https://img.shields.io/badge/Tests-53%20passed-brightgreen)](tests/)
+[![CI](https://github.com/iuliysii/TopMostTool/actions/workflows/ci.yml/badge.svg)](https://github.com/iuliysii/TopMostTool/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/github/downloads/iuliysii/TopMostTool/total?color=blue)](https://github.com/iuliysii/TopMostTool/releases)
 
 [📥 下载](#-下载) · [🚀 快速上手](#-快速上手) · [⚙️ 配置](#️-配置) · [🌍 多语言](#-多语言) · [🔧 技术栈](#-技术栈) · [🤝 贡献](#-贡献)
@@ -28,7 +28,7 @@
 - **🔄 一键清除** — 菜单中一键取消全部置顶
 - **🚀 开机自启** — 写入注册表，开机自动常驻后台
 - **🌍 多语言支持** — 支持中文 / English，实时切换
-- **💻 跨平台** — 支持 Windows、macOS、Linux
+- **💻 平台** — Windows、Linux（X11）完整支持；macOS 因公有 API 不支持跨进程置顶其他应用窗口，**无法置顶**，仅能启动托盘与检测窗口层级
 - **⚙️ 设置界面** — 图形化设置窗口，快捷键录制
 - **🪶 轻量无感** — 常驻系统托盘，内存占用 < 30MB
 
@@ -43,7 +43,7 @@
 | 平台 | 文件 | 说明 |
 |------|------|------|
 | Windows | `TopMostTool-Windows.exe` | 单文件，无需安装 |
-| macOS | `TopMostTool-macOS` | 可执行文件 |
+| macOS | `TopMostTool-macOS` | ⚠️ 无法置顶（公有 API 限制），不建议下载 |
 | Linux | `TopMostTool-Linux` | 可执行文件 |
 
 ### 方式二：从源码运行
@@ -62,7 +62,7 @@ python main.py
 
 > ⚠️ **Windows**: 需要以管理员身份运行（全局快捷键钩子需要管理员权限）
 > 
-> ⚠️ **macOS**: 需要在「系统偏好设置 → 安全性与隐私 → 辅助功能」中授权
+> ⚠️ **macOS**: 公有 API 不支持跨进程修改其他应用窗口层级，本工具在 macOS 上**不能置顶**（按快捷键会收到失败通知），请勿期待置顶功能
 > 
 > ⚠️ **Linux**: 需要 X11 环境，不支持 Wayland
 
@@ -183,7 +183,7 @@ TopMostTool/
 
 | 功能 | Windows | macOS | Linux |
 |------|---------|-------|-------|
-| 窗口管理 | pywin32 | pyobjc | python-xlib + ewmh |
+| 窗口管理 | pywin32 | pyobjc（仅检测，不支持置顶） | python-xlib + ewmh |
 | 快捷键监听 | keyboard | pynput | pynput |
 | 系统托盘 | pystray (Win32) | pystray (Darwin) | pystray (GTK) |
 | 开机自启 | 注册表 | LaunchAgent | .desktop |
@@ -197,7 +197,7 @@ TopMostTool/
 - `pywin32` 操作部分系统进程窗口需要管理员权限
 
 ### macOS
-- 需要在「系统偏好设置 → 安全性与隐私 → 辅助功能」中授权
+- **不支持置顶**：macOS 公有 API 不允许跨进程修改其他应用的窗口层级，`set_topmost` 恒返回失败并弹出通知；需要置顶请用 Windows / Linux 版
 
 ### Linux
 - 需要 X11 显示服务器

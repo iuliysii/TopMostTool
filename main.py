@@ -5,6 +5,8 @@ main.py  —  应用入口
 
 import logging
 import sys
+import threading
+import time
 
 from core.logger import setup_logging, get_logger
 from core.app_state import get_state
@@ -25,12 +27,29 @@ except ImportError as e:
 _window_manager = None
 _hotkey_listener = None
 _quit_done = False
+_toggle_lock = threading.Lock()
+_last_toggle_at = 0.0
+_DEBOUNCE_SECONDS = 0.3
 
 
 def on_hotkey_triggered() -> None:
-    """快捷键触发时的处理逻辑"""
+    """快捷键触发时的处理逻辑（带锁 + 防抖，长按/连按不反复翻转）"""
+    global _last_toggle_at
+    if not _toggle_lock.acquire(blocking=False):
+        return
+    try:
+        now = time.monotonic()
+        if now - _last_toggle_at < _DEBOUNCE_SECONDS:
+            return
+        _last_toggle_at = now
+        _toggle_foreground()
+    finally:
+        _toggle_lock.release()
+
+
+def _toggle_foreground() -> None:
     state = get_state()
-    
+
     hwnd, title = _window_manager.get_foreground_window()
     
     if not hwnd:
@@ -49,12 +68,19 @@ def on_hotkey_triggered() -> None:
         return
     
     if new_state is None:
+        # 失败必须给用户反馈（macOS 不支持/WM 拒绝等），不能静默
+        log.warning(f"置顶操作失败: {title!r}")
+        if state.tray_ref:
+            if not getattr(_window_manager, "supports_topmost", True):
+                state.tray_ref.notify(t('notifications.unsupported'), t('notifications.unsupported_macos'))
+            else:
+                state.tray_ref.notify(t('notifications.pin_failed'), (title[:28] + '…') if len(title) > 28 else title)
         return
-    
+
     short_title = (title[:28] + "…") if len(title) > 28 else title
     
     if new_state:
-        state.add_hwnd(hwnd)
+        state.add_hwnd(hwnd, _window_manager.get_window_pid(hwnd))
         log.info(t('log.pinned', hwnd=hwnd, title=title))
         if state.tray_ref:
             state.tray_ref.notify(t('notifications.pinned'), short_title)
@@ -66,8 +92,11 @@ def on_hotkey_triggered() -> None:
 
 
 def on_unpin_window(hwnd: int) -> None:
-    """取消单个窗口置顶（由托盘菜单调用）"""
+    """取消单个窗口置顶（由托盘菜单调用，只动自己置顶的窗口）"""
     state = get_state()
+    if not state.is_managed(hwnd):
+        log.warning(f"on_unpin_window: hwnd={hwnd} 不是本工具置顶的窗口，拒绝操作")
+        return
     try:
         success = _window_manager.set_topmost(hwnd, False)
         if success:
@@ -127,12 +156,19 @@ def on_quit() -> None:
 
 
 def on_hotkey_change(new_hotkey: str) -> None:
-    """快捷键变化回调"""
+    """快捷键变化回调：监听更新成功才持久化，失败回滚配置并通知"""
+    state = get_state()
     if _hotkey_listener:
         try:
             _hotkey_listener.update_hotkey(new_hotkey)
         except Exception as e:
             log.error(f"更新快捷键失败 {new_hotkey!r}: {e}")
+            # 配置文件可能已被设置子进程写成新键，回滚为监听器实际生效的旧键
+            old = _hotkey_listener.hotkey
+            if old:
+                config_manager.update(hotkey=old)
+            if state.tray_ref:
+                state.tray_ref.notify(t('notifications.hotkey_failed'), new_hotkey.upper())
             return
     config_manager.update(hotkey=new_hotkey)
     log.info(f"快捷键已更新为: {new_hotkey.upper()}")
@@ -140,7 +176,20 @@ def on_hotkey_change(new_hotkey: str) -> None:
 
 def main() -> None:
     global _window_manager, _hotkey_listener
-    
+
+    # 打包版对话框子进程入口：frozen 时 sys.executable 是 exe 本身，
+    # 用 --dialog 参数在进程内跑对话框逻辑（-m 在 frozen 下会被忽略）
+    if len(sys.argv) > 1 and sys.argv[1] == "--dialog":
+        from ui.dialog_runner import main as dialog_main
+        sys.argv = [sys.argv[0]] + sys.argv[2:]
+        dialog_main()
+        return
+
+    from core import single_instance
+    if not single_instance.acquire():
+        log.warning("已有 TopMostTool 实例在运行，本次启动退出（防双实例快捷键互抵）")
+        return
+
     try:
         from platforms import get_platform, get_window_manager, get_hotkey_listener
         log.info(f"检测到平台: {get_platform()}")

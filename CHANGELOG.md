@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-09
+
+### Fixed
+- PyPI wheel 缺 `topmost_tool`/`main` 模块与 locales/assets、平台依赖无环境标记，`pip install` 后跑不起来；现已补齐并实测。
+- 打包版点设置/快捷键会再启动一个自己（frozen 下 `-m` 被忽略）；改 `--dialog` 参数进程内入口，并加单实例锁防双开快捷键互抵。
+- 默认中文对话框全是翻译键名（i18n 未 init）；设置里改快捷键被静默丢弃，现持久化并热更新、失败回滚。
+- 配置坏类型崩溃、快捷键校验过宽（`alt+f4`/`ctrl+c` 等保留组合现拒绝）。
+- Windows 快捷键注册失败被吞、热更新无回滚；`set_topmost` 假成功改为回读验证。
+- 托盘菜单能取消其他软件的置顶、失效 hwnd 不清理可误伤；现只列/只动自己置顶的窗口并按 pid 防句柄复用。
+- toggle 无锁无防抖；自启注册表路径未加引号；CI `|| true` 永远绿、测试徽章造假，现去掉并换真实 CI 徽章。
+- 三个打包脚本路径/assets/tkinter exclude/版本等问题。
+
+### Changed
+- macOS 明确标注**不支持置顶**（公有 API 不允许跨进程修改其他应用窗口层级），按快捷键弹失败通知，不再宣称跨平台置顶。
+
 ## [1.1.9] - 2026-12-08
 
 ### Fixed

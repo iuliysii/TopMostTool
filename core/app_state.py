@@ -22,7 +22,7 @@ class AppState:
                 if cls._instance is None:
                     instance = super().__new__(cls)
                     instance._lock = threading.Lock()
-                    instance._managed_hwnds: set[int] = set()
+                    instance._managed_hwnds: dict[int, int] = {}  # hwnd -> pid，防句柄复用误伤
                     instance._tray_ref = None
                     instance._on_state_changed: Optional[Callable[[bool], None]] = None
                     cls._instance = instance
@@ -32,7 +32,33 @@ class AppState:
     def managed_hwnds(self) -> set[int]:
         """获取已置顶窗口句柄集合的只读视图"""
         with self._lock:
-            return self._managed_hwnds.copy()
+            return set(self._managed_hwnds)
+
+    @property
+    def managed(self) -> dict[int, int]:
+        """hwnd -> pid 映射副本"""
+        with self._lock:
+            return dict(self._managed_hwnds)
+
+    def is_managed(self, hwnd: int) -> bool:
+        with self._lock:
+            return hwnd in self._managed_hwnds
+
+    def prune(self, is_valid) -> list[int]:
+        """清理失效句柄。is_valid(hwnd, pid) -> bool。返回被清理的 hwnd。"""
+        removed = []
+        with self._lock:
+            for hwnd, pid in list(self._managed_hwnds.items()):
+                try:
+                    valid = is_valid(hwnd, pid)
+                except Exception:
+                    valid = False
+                if not valid:
+                    del self._managed_hwnds[hwnd]
+                    removed.append(hwnd)
+        if removed:
+            self._notify_state_changed()
+        return removed
     
     @property
     def tray_ref(self):
@@ -49,16 +75,16 @@ class AppState:
     def on_state_changed(self, callback: Optional[Callable[[bool], None]]):
         self._on_state_changed = callback
     
-    def add_hwnd(self, hwnd: int) -> None:
-        """添加已置顶窗口句柄"""
+    def add_hwnd(self, hwnd: int, pid: int = 0) -> None:
+        """添加已置顶窗口句柄（带 pid 防句柄复用）"""
         with self._lock:
-            self._managed_hwnds.add(hwnd)
+            self._managed_hwnds[hwnd] = pid
         self._notify_state_changed()
     
     def remove_hwnd(self, hwnd: int) -> None:
         """移除窗口句柄"""
         with self._lock:
-            self._managed_hwnds.discard(hwnd)
+            self._managed_hwnds.pop(hwnd, None)
         self._notify_state_changed()
     
     def clear_hwnds(self) -> int:

@@ -31,7 +31,9 @@ FLOATING_WINDOW_LEVEL = CGWindowLevelForKey(kCGFloatingWindowLevelKey)
 
 
 class MacOSWindowManager(WindowManager):
-    """macOS 窗口管理器实现"""
+    """macOS 窗口管理器实现（公有 API 不支持跨进程置顶，仅检测）"""
+
+    supports_topmost = False
     
     def __init__(self):
         self._workspace = NSWorkspace.sharedWorkspace()
@@ -104,6 +106,12 @@ class MacOSWindowManager(WindowManager):
         )
         return False
     
+    def get_window_pid(self, hwnd: int) -> int:
+        return hwnd  # macOS 以 pid 作为 hwnd
+
+    def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
+        return self._get_window_info(hwnd) is not None
+
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""
         result: List[dict] = []

@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # macOS 打包脚本
 # 使用 py2app 创建 macOS 应用程序包
 
@@ -11,8 +12,9 @@ fi
 # 设置变量
 APP_NAME="TopMost Tool"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DIST_DIR="${SCRIPT_DIR}/dist"
-BUILD_DIR="${SCRIPT_DIR}/build"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+DIST_DIR="${PROJECT_DIR}/dist"
+BUILD_DIR="${PROJECT_DIR}/build"
 
 echo "=========================================="
 echo "  TopMost Tool - macOS 打包脚本"
@@ -27,7 +29,7 @@ fi
 # 安装依赖
 echo ""
 echo "[1/4] 安装依赖..."
-pip3 install -r requirements.txt
+pip3 install -r "${PROJECT_DIR}/requirements.txt"
 
 # 安装打包工具
 echo ""
@@ -41,7 +43,7 @@ rm -rf "${BUILD_DIR}"
 rm -rf "${DIST_DIR}"
 
 # 创建 setup.py 用于 py2app
-cat > "${SCRIPT_DIR}/setup_py2app.py" << 'SETUP_EOF'
+cat > "${PROJECT_DIR}/setup_py2app.py" << 'SETUP_EOF'
 from setuptools import setup
 
 APP = ['main.py']
@@ -68,14 +70,14 @@ OPTIONS = {
         'pystray',
         'pystray._darwin',
     ],
-    'excludes': ['tkinter', 'matplotlib', 'numpy'],
-    'iconfile': 'assets/icon.icns',
+    'excludes': ['matplotlib', 'numpy'],  # tkinter 是设置窗口必需，不能 exclude
+    # 仓库只有 icon.png 没有 icon.icns，写死会构建失败；有 icns 时再加 'iconfile'
     'plist': {
         'CFBundleName': 'TopMost Tool',
         'CFBundleDisplayName': 'TopMost Tool',
         'CFBundleIdentifier': 'com.topmost.tool',
-        'CFBundleVersion': '1.1.0',
-        'CFBundleShortVersionString': '1.1.0',
+        'CFBundleVersion': '1.2.0',
+        'CFBundleShortVersionString': '1.2.0',
         'NSHighResolutionCapable': True,
         'LSUIElement': True,  # 隐藏 Dock 图标，只显示在菜单栏
         'NSAppleEventsUsageDescription': 'This app needs to control other applications to manage window states.',
@@ -93,11 +95,11 @@ SETUP_EOF
 # 构建
 echo ""
 echo "[4/4] 构建应用程序..."
-cd "${SCRIPT_DIR}"
+cd "${PROJECT_DIR}"
 python3 setup_py2app.py py2app
 
 # 清理临时文件
-rm -f "${SCRIPT_DIR}/setup_py2app.py"
+rm -f "${PROJECT_DIR}/setup_py2app.py"
 
 # 检查结果
 if [[ -d "${DIST_DIR}/${APP_NAME}.app" ]]; then

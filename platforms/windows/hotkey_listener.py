@@ -37,44 +37,57 @@ class WindowsHotkeyListener(HotkeyListener):
         return self._hotkey
     
     def start(self, hotkey: str, callback: Callable) -> None:
-        """启动监听"""
+        """启动监听。注册同步执行，失败抛错（不再在线程里被吞）。"""
         with self._lock:
-            if self._thread and self._thread.is_alive():
+            if self._hook is not None:
                 log.warning("HotkeyListener 已在运行，请先调用 stop()")
                 return
-            
+
             self._hotkey = hotkey.lower().strip()
             self._callback = callback
             self._stop_event.clear()
-            
-            self._thread = threading.Thread(
-                target=self._listen_loop,
-                name="HotkeyListenerThread",
-                daemon=True,
-            )
-            self._thread.start()
+            try:
+                self._register()
+            except Exception:
+                self._hotkey = None
+                self._callback = None
+                raise
             log.info(f"快捷键监听已启动: {self._hotkey!r}")
     
     def stop(self) -> None:
         """停止监听"""
         with self._lock:
-            if not self._thread or not self._thread.is_alive():
+            if self._hook is None:
                 log.debug("HotkeyListener 未在运行，无需 stop")
                 return
             self._stop_event.set()
             self._unregister()
-        if self._thread:
-            self._thread.join(timeout=2.0)
         log.info("快捷键监听已停止")
     
     def update_hotkey(self, new_hotkey: str) -> None:
-        """热更新快捷键"""
+        """热更新快捷键。先注册新键、成功后才注销旧键；失败回滚并抛错。"""
         new_hotkey = new_hotkey.lower().strip()
         with self._lock:
             old = self._hotkey
-            self._unregister()
+            old_hook = self._hook
+            if new_hotkey == old:
+                return
+            # 先注册新键验证可用（keyboard 允许同回调多热键并存）
             self._hotkey = new_hotkey
-            self._register()
+            try:
+                self._register()
+            except Exception:
+                self._hotkey = old
+                self._hook = old_hook
+                log.error(f"快捷键更新失败，已回滚为 {old!r}")
+                raise
+            new_hook = self._hook
+            if old_hook is not None:
+                try:
+                    keyboard.remove_hotkey(old_hook)
+                except Exception as e:
+                    log.debug(f"注销旧快捷键时忽略异常 {old!r}: {e}")
+            self._hook = new_hook
         log.info(f"快捷键已更新: {old!r} → {new_hotkey!r}")
     
     def _register(self) -> None:
@@ -120,11 +133,3 @@ class WindowsHotkeyListener(HotkeyListener):
         except Exception as e:
             log.error(f"快捷键回调执行异常: {e}")
     
-    def _listen_loop(self) -> None:
-        """监听线程主循环"""
-        with self._lock:
-            if self._stop_event.is_set():
-                return
-            self._register()
-        self._stop_event.wait()
-        log.debug("listen_loop 退出")

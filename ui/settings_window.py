@@ -93,8 +93,13 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
         if new_hotkey:
             hotkey_label.config(text=t('settings.current_hotkey', hotkey=new_hotkey.upper()))
             about_label.config(text=_make_about_text(new_hotkey))
+            config.hotkey = new_hotkey
             if tray is not None and tray.on_hotkey_change:
                 tray.on_hotkey_change(new_hotkey)
+            else:
+                # 子进程模式（tray=None）：先持久化，父进程读回后热更新监听
+                from config import config_manager
+                config_manager.update(hotkey=new_hotkey)
     
     change_btn = ttk.Button(hotkey_frame, text=t('settings.change'), command=change_hotkey)
     change_btn.pack(side=tk.RIGHT)

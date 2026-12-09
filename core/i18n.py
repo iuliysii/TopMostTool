@@ -111,7 +111,7 @@ def set_language(lang: str) -> bool:
         log.warning(f"Unsupported language: {lang}")
         return False
     
-    if lang == _current_lang:
+    if lang == _current_lang and _translations:
         return True
     
     _translations = _load_translations(lang)

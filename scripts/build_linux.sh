@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # Linux 打包脚本
 # 使用 PyInstaller 创建 Linux 可执行文件
 
@@ -60,6 +61,7 @@ pyinstaller \
     --hidden-import pystray._gtk \
     --hidden-import pynput.keyboard._xorg \
     --add-data "locales:locales" \
+    --add-data "assets:assets" \
     main.py
 
 # 检查结果

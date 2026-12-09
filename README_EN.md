@@ -4,15 +4,15 @@ English | [简体中文](README.md)
 
 <div align="center">
 
-**A lightweight cross-platform window pinning tool**
+**A lightweight Windows/Linux window pinning tool**
 
 Pin any window to stay on top with a single hotkey
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)](https://github.com/iuliysii/TopMostTool)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-blue)](https://github.com/iuliysii/TopMostTool)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/iuliysii/TopMostTool?color=orange)](https://github.com/iuliysii/TopMostTool/releases)
-[![Tests](https://img.shields.io/badge/Tests-53%20passed-brightgreen)](tests/)
+[![CI](https://github.com/iuliysii/TopMostTool/actions/workflows/ci.yml/badge.svg)](https://github.com/iuliysii/TopMostTool/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/github/downloads/iuliysii/TopMostTool/total?color=blue)](https://github.com/iuliysii/TopMostTool/releases)
 
 [📥 Download](#-download) · [🚀 Quick Start](#-quick-start) · [⚙️ Configuration](#️-configuration) · [🌍 Multilingual](#-multilingual) · [🔧 Tech Stack](#-tech-stack) · [🤝 Contributing](#-contributing)
@@ -28,7 +28,7 @@ Pin any window to stay on top with a single hotkey
 - **🔄 One-Click Clear** — Unpin all windows from the menu
 - **🚀 Auto-start** — Automatically start on boot (Windows)
 - **🌍 Multilingual Support** — Supports Chinese / English, switch in real-time
-- **💻 Cross-Platform** — Supports Windows, macOS, Linux
+- **💻 Platforms** — Full support on Windows and Linux (X11); macOS public APIs cannot pin other apps' windows, so **pinning does not work on macOS** (tray/detection only)
 - **⚙️ Settings GUI** — Graphical settings window with hotkey recording
 - **🪶 Lightweight** — Stays in system tray, uses < 30MB memory
 
@@ -43,7 +43,7 @@ Visit the [Releases](https://github.com/iuliysii/TopMostTool/releases) page to d
 | Platform | File | Description |
 |----------|------|-------------|
 | Windows | `TopMostTool-Windows.exe` | Single file, no installation |
-| macOS | `TopMostTool-macOS` | Executable |
+| macOS | `TopMostTool-macOS` | ⚠️ Cannot pin windows (public API limit), not recommended |
 | Linux | `TopMostTool-Linux` | Executable |
 
 ### Option 2: Run from Source
@@ -62,7 +62,7 @@ python main.py
 
 > ⚠️ **Windows**: Run as Administrator (global hotkey hook requires admin rights)
 > 
-> ⚠️ **macOS**: Grant accessibility permission in System Preferences → Security & Privacy → Accessibility
+> ⚠️ **macOS**: Public APIs do not allow changing other apps' window levels; this tool **cannot pin windows on macOS** (the hotkey shows a failure notification)
 > 
 > ⚠️ **Linux**: Requires X11, Wayland not supported
 
@@ -164,7 +164,7 @@ TopMostTool/
 │   ├── app_state.py           # Global state management
 │   ├── i18n.py                # Internationalization
 │   └── logger.py              # Logging configuration
-├── platforms/                 # Cross-platform support
+├── platforms/                 # Windows/Linux support
 │   ├── base.py                # Abstract base class
 │   ├── windows/               # Windows implementation
 │   ├── macos/                 # macOS implementation
@@ -183,7 +183,7 @@ TopMostTool/
 
 | Feature | Windows | macOS | Linux |
 |---------|---------|-------|-------|
-| Window Management | pywin32 | pyobjc | python-xlib + ewmh |
+| Window Management | pywin32 | pyobjc (detection only, pinning unsupported) | python-xlib + ewmh |
 | Hotkey Listener | keyboard | pynput | pynput |
 | System Tray | pystray (Win32) | pystray (Darwin) | pystray (GTK) |
 | Auto-start | Registry | LaunchAgent | .desktop |
@@ -197,7 +197,7 @@ TopMostTool/
 - `pywin32` requires admin rights to manipulate some system process windows
 
 ### macOS
-- Grant accessibility permission in System Preferences → Security & Privacy → Accessibility
+- **Pinning unsupported**: macOS public APIs do not allow cross-process window-level changes; `set_topmost` always fails with a notification. Use the Windows/Linux build for pinning.
 
 ### Linux
 - Requires X11 display server
@@ -247,7 +247,7 @@ Contributions are welcome! Please see [Contributing Guide](CONTRIBUTING.md) for 
 
 ## 🙏 Acknowledgments
 
-- [pystray](https://github.com/moses-palmer/pystray) - Cross-platform system tray library
-- [pynput](https://github.com/moses-palmer/pynput) - Cross-platform input device control
+- [pystray](https://github.com/moses-palmer/pystray) - Windows/Linux system tray library
+- [pynput](https://github.com/moses-palmer/pynput) - Windows/Linux input device control
 - [python-xlib](https://github.com/python-xlib/python-xlib) - X11 Python bindings
 - [ewmh](https://github.com/parkouss/pyewmh) - EWMH implementation

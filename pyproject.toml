@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "topmost-tool"
-version = "1.1.9"
-description = "A lightweight cross-platform window pinning tool"
+version = "1.2.0"
+description = "A lightweight window pinning tool for Windows and Linux (macOS pinning unsupported: public APIs cannot pin other apps' windows)"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
@@ -19,10 +19,10 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: X11 Applications",
     "Environment :: Win32 (MS Windows)",
-    "Environment :: MacOS X",
-    "Intended Audience :: End Users/Desktop",
+        "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -34,6 +34,13 @@ requires-python = ">=3.10"
 dependencies = [
     "Pillow>=12.0",
     "pystray>=0.19.5",
+    "pywin32>=311; sys_platform == 'win32'",
+    "keyboard>=0.13.5; sys_platform == 'win32'",
+    "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+    "pynput>=1.7.0; sys_platform == 'darwin' or sys_platform == 'linux'",
+    "python-xlib>=0.33; sys_platform == 'linux'",
+    "ewmh>=0.1.6; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
@@ -69,10 +76,12 @@ Releases = "https://github.com/iuliysii/TopMostTool/releases"
 topmost-tool = "topmost_tool:main"
 
 [tool.setuptools]
-packages = ["core", "config", "ui", "platforms", "platforms.windows", "platforms.macos", "platforms.linux"]
+py-modules = ["topmost_tool", "main"]
+packages = ["core", "config", "ui", "platforms", "platforms.windows", "platforms.macos", "platforms.linux", "locales", "assets"]
 
 [tool.setuptools.package-data]
-"*" = ["*.json"]
+locales = ["*.json"]
+assets = ["*.png", "*.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

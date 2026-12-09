@@ -16,7 +16,11 @@
     "all_unpinned": "已取消全部置顶",
     "windows_restored": "所有窗口恢复正常层级",
     "permission_denied": "权限不足",
-    "run_as_admin": "请以管理员身份运行"
+    "run_as_admin": "请以管理员身份运行",
+    "pin_failed": "置顶失败",
+    "unsupported": "不支持置顶",
+    "unsupported_macos": "macOS 公有 API 不支持跨进程置顶其他应用窗口",
+    "hotkey_failed": "快捷键更新失败，已保留原快捷键"
   },
   "settings": {
     "title": "TopMost Tool 设置",

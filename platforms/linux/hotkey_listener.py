@@ -71,6 +71,9 @@ class LinuxHotkeyListener(HotkeyListener):
     def update_hotkey(self, new_hotkey: str) -> None:
         """热更新快捷键"""
         new_hotkey = new_hotkey.lower().strip()
+        from config.config_manager import validate_hotkey
+        if not validate_hotkey(new_hotkey):
+            raise ValueError(f"无效快捷键: {new_hotkey!r}（保留旧快捷键）")
         with self._lock:
             old = self._hotkey
             self._hotkey = new_hotkey

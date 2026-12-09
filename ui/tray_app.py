@@ -131,11 +131,20 @@ class TrayApp:
     
     def _generate_topmost_submenu(self):
         from platforms import get_window_manager
-        
+        from core.app_state import get_state
+
         try:
             if self._window_manager is None:
                 self._window_manager = get_window_manager()
-            topmost_windows = self._window_manager.get_topmost_windows()
+            # 只列本工具自己置顶的窗口，不碰其他软件的置顶窗口；
+            # 顺手清理已失效/被复用的句柄
+            state = get_state()
+            state.prune(self._window_manager.is_window_valid)
+            managed = state.managed_hwnds
+            topmost_windows = [
+                w for w in self._window_manager.get_topmost_windows()
+                if (w.get("hwnd") if isinstance(w, dict) else w[0]) in managed
+            ]
         except Exception:
             topmost_windows = []
         
@@ -232,11 +241,19 @@ class TrayApp:
                 log.error(f"切换自启失败: {e}")
         threading.Thread(target=task, daemon=True).start()
     
+    @staticmethod
+    def _dialog_command(mode: str, *args: str) -> list:
+        """对话框子进程命令。frozen 时 exe 不认 -m，用 --dialog 参数。"""
+        if getattr(sys, 'frozen', False):
+            return [sys.executable, "--dialog", mode, *args]
+        return [sys.executable, "-m", "ui.dialog_runner", mode, *args]
+
     def _show_settings(self, icon, item):
         def task():
             try:
+                before_hotkey = config_manager.get().hotkey
                 res = subprocess.run(
-                    [sys.executable, "-m", "ui.dialog_runner", "settings"],
+                    self._dialog_command("settings"),
                     capture_output=True,
                     text=True,
                     timeout=300,
@@ -245,8 +262,12 @@ class TrayApp:
                 if res.returncode != 0:
                     log.error(f"打开设置窗口失败 (exit {res.returncode}): {res.stderr.strip()}")
                     return
-                json.loads(res.stdout.strip().splitlines()[-1])
+                data = json.loads(res.stdout.strip().splitlines()[-1])
                 config_manager.load()
+                # 设置里改的快捷键必须真正生效，不能只落盘
+                new_hotkey = data.get("hotkey") or config_manager.get().hotkey
+                if new_hotkey != before_hotkey and self.on_hotkey_change:
+                    self.on_hotkey_change(new_hotkey)
                 icon.update_menu()
             except Exception as e:
                 log.error(f"打开设置窗口失败: {e}")
@@ -256,7 +277,7 @@ class TrayApp:
         def task():
             try:
                 res = subprocess.run(
-                    [sys.executable, "-m", "ui.dialog_runner", "hotkey", config_manager.get().hotkey],
+                    self._dialog_command("hotkey", config_manager.get().hotkey),
                     capture_output=True,
                     text=True,
                     timeout=300,

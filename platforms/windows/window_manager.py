@@ -88,6 +88,15 @@ class WindowsWindowManager(WindowManager):
                 log.warning(f"set_topmost: 无效窗口句柄 hwnd={hwnd}")
                 return False
             win32gui.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, SWP_FLAGS)
+            # 回读验证：SetWindowPos 不报错不等于生效（权限/UIPI 会静默失败）
+            actual = self.is_topmost(hwnd)
+            if actual != on:
+                log.warning(f"{action}未生效: hwnd={hwnd} title={title!r} actual_topmost={actual}")
+                if on and not self._is_admin:
+                    raise PermissionError(
+                        f"无法操作窗口: {title!r}，请以管理员运行"
+                    )
+                return False
             log.info(f"{action}成功: hwnd={hwnd}  title={title!r}")
             return True
         except PermissionError:
@@ -104,6 +113,23 @@ class WindowsWindowManager(WindowManager):
                 ) from e
             return False
     
+    def get_window_pid(self, hwnd: int) -> int:
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            return pid
+        except Exception:
+            return 0
+
+    def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
+        try:
+            if not hwnd or not win32gui.IsWindow(hwnd):
+                return False
+        except Exception:
+            return False
+        if pid:
+            return self.get_window_pid(hwnd) == pid
+        return True
+
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""
         result: List[dict] = []
