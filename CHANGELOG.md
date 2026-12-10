@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-10
+
+### Fixed
+- CI 测试步骤带 `|| true`，Windows 上 3 个测试失败被掩盖成绿（1.2.0 变更日志称已去掉，实际未去掉）；现真正去掉，失败即红。
+- 3 个 Windows 测试断言过时：快捷键 start 已改同步注册无线程、toggle 失败按约定返回 None，测试改为断言现行契约。
+
 ## [1.2.0] - 2026-12-09
 
 ### Fixed

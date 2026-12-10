@@ -51,8 +51,9 @@ class TestWindowsWindowManager(unittest.TestCase):
         from platforms.windows.window_manager import WindowsWindowManager
         wm = WindowsWindowManager()
         
+        # hwnd=0 无效，set_topmost 失败，toggle 按约定返回 None（不假报状态）
         result = wm.toggle_topmost(0)
-        self.assertIsInstance(result, bool)
+        self.assertIsNone(result)
 
 
 class TestWindowManagerInterface(unittest.TestCase):

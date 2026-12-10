@@ -75,7 +75,7 @@ class AppConfig:
     notify_on_topmost: bool = True
     show_title_prefix: bool = False
     language: str = "zh_CN"
-    version: str = "1.2.0"
+    version: str = "1.2.1"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",

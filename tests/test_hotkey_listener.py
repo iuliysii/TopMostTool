@@ -36,30 +36,30 @@ class TestWindowsHotkeyListener(unittest.TestCase):
         self.assertEqual(listener.hotkey, "ctrl+space")
     
     @patch('platforms.windows.hotkey_listener.keyboard')
-    def test_start_creates_thread(self, mock_keyboard):
-        """测试 start 创建线程"""
+    def test_start_registers_hotkey(self, mock_keyboard):
+        """测试 start 同步注册钩子（不再起线程）"""
         from platforms.windows.hotkey_listener import WindowsHotkeyListener
         listener = WindowsHotkeyListener()
         callback = Mock()
         
         listener.start("ctrl+space", callback)
         
-        self.assertIsNotNone(listener._thread)
+        self.assertIsNotNone(listener._hook)
+        mock_keyboard.add_hotkey.assert_called_once()
         self.assertEqual(listener.hotkey, "ctrl+space")
         
         listener.stop()
     
     @patch('platforms.windows.hotkey_listener.keyboard')
-    def test_stop_stops_thread(self, mock_keyboard):
-        """测试 stop 停止线程"""
+    def test_stop_unregisters_hotkey(self, mock_keyboard):
+        """测试 stop 注销钩子"""
         from platforms.windows.hotkey_listener import WindowsHotkeyListener
         listener = WindowsHotkeyListener()
         listener.start("ctrl+space", Mock())
         listener.stop()
         
-        time.sleep(0.1)
-        
-        self.assertFalse(listener._thread.is_alive())
+        self.assertIsNone(listener._hook)
+        mock_keyboard.remove_hotkey.assert_called_once()
     
     @patch('platforms.windows.hotkey_listener.keyboard')
     def test_update_hotkey(self, mock_keyboard):
