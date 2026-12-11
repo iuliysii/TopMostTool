@@ -92,5 +92,46 @@ class TestHotkeyListenerInterface(unittest.TestCase):
             self.assertTrue(hasattr(HotkeyListener, method))
 
 
+try:
+    from pynput.keyboard import Key, KeyCode
+    _HAS_PYNPUT = True
+except Exception:
+    _HAS_PYNPUT = False
+
+
+@unittest.skipUnless(_HAS_PYNPUT, "pynput not installed (Windows CI)")
+class TestPynputHotkeyNames(unittest.TestCase):
+    """校验通过的快捷键必须能被 pynput 监听器实际触发（键名对齐）。"""
+
+    def _assert_fires(self, listener, hotkey, keys):
+        fired = []
+        listener._hotkey = hotkey
+        listener._callback = lambda: fired.append(1)
+        listener._pressed_keys.clear()
+        for key in keys:
+            listener._on_press(key)
+        deadline = time.time() + 2
+        while not fired and time.time() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(fired, f"{type(listener).__name__} {hotkey!r} 未触发")
+
+    def test_linux_pageup_pagedown(self):
+        from platforms.linux.hotkey_listener import LinuxHotkeyListener
+        self._assert_fires(LinuxHotkeyListener(), "ctrl+pageup", [Key.ctrl, Key.page_up])
+        self._assert_fires(LinuxHotkeyListener(), "ctrl+pagedown", [Key.ctrl, Key.page_down])
+
+    def test_macos_pageup_pagedown(self):
+        from platforms.macos.hotkey_listener import MacOSHotkeyListener
+        self._assert_fires(MacOSHotkeyListener(), "ctrl+pageup", [Key.ctrl, Key.page_up])
+        self._assert_fires(MacOSHotkeyListener(), "ctrl+pagedown", [Key.ctrl, Key.page_down])
+
+    def test_macos_cmd_aliases(self):
+        # 对话框录制 Cmd 得到 super、预设含 win+t，物理键上报 cmd
+        from platforms.macos.hotkey_listener import MacOSHotkeyListener
+        self._assert_fires(MacOSHotkeyListener(), "super+t", [Key.cmd, KeyCode.from_char('t')])
+        self._assert_fires(MacOSHotkeyListener(), "win+t", [Key.cmd, KeyCode.from_char('t')])
+        self._assert_fires(MacOSHotkeyListener(), "ctrl+escape", [Key.ctrl, Key.esc])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-11
+
+### Fixed
+- Linux/macOS 上校验通过的快捷键永远触发不了：pynput 上报 `page_up`/`page_down` 而配置用 `pageup`/`pagedown`；macOS 对话框录制 Cmd 得到 `super+…`、预设 `win+t` 与物理键上报的 `cmd` 对不上，`ctrl+escape` 与 `esc` 对不上。现键名对齐，并加回归测试。
+- 版本号不一致：`version_info.txt` 的 filevers/prodvers 还停在 1.2.0、macOS 打包脚本 CFBundle 版本停在 1.2.0，现与发布版本统一。
+
 ## [1.2.1] - 2026-12-10
 
 ### Fixed

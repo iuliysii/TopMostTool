@@ -99,6 +99,11 @@ class MacOSHotkeyListener(HotkeyListener):
             'option': 'alt',
             'command': 'cmd',
             'control': 'ctrl',
+            # 对话框在 macOS 录制 Cmd 键得到 super、预设里有 win+t，
+            # 物理键上报的是 cmd，不对齐这两个合法快捷键永远触发不了
+            'win': 'cmd',
+            'super': 'cmd',
+            'escape': 'esc',
         }
         parts = (p.strip().lower() for p in self._hotkey.split('+'))
         return {aliases.get(p, p) for p in parts if p}
@@ -126,6 +131,9 @@ class MacOSHotkeyListener(HotkeyListener):
                 return 'shift'
             if key_name.startswith('cmd'):
                 return 'cmd'
+            # pynput 键名带下划线，配置/校验用的是 pageup/pagedown，不对齐永远触发不了
+            if key_name in ('page_up', 'page_down'):
+                return key_name.replace('_', '')
             return key_name
         
         return str(key).lower()

@@ -119,6 +119,9 @@ class LinuxHotkeyListener(HotkeyListener):
                 return 'shift'
             if key_name in ('cmd', 'super', 'super_l', 'super_r'):
                 return 'super'
+            # pynput 键名带下划线，配置/校验用的是 pageup/pagedown，不对齐永远触发不了
+            if key_name in ('page_up', 'page_down'):
+                return key_name.replace('_', '')
             return key_name
         
         return str(key).lower()
