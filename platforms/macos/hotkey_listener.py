@@ -42,6 +42,7 @@ class MacOSHotkeyListener(HotkeyListener):
         self._callback: Optional[Callable] = None
         self._listener: Optional[keyboard.Listener] = None
         self._pressed_keys: Set = set()
+        self._hotkey_active = False
         self._lock = threading.Lock()
     
     @property
@@ -58,6 +59,7 @@ class MacOSHotkeyListener(HotkeyListener):
             self._hotkey = hotkey.lower().strip()
             self._callback = callback
             self._pressed_keys.clear()
+            self._hotkey_active = False
             
             self._listener = keyboard.Listener(
                 on_press=self._on_press,
@@ -76,6 +78,7 @@ class MacOSHotkeyListener(HotkeyListener):
             self._listener.stop()
             self._listener = None
             self._pressed_keys.clear()
+            self._hotkey_active = False
         
         log.info("快捷键监听已停止")
     
@@ -89,6 +92,7 @@ class MacOSHotkeyListener(HotkeyListener):
             old = self._hotkey
             self._hotkey = new_hotkey
             self._pressed_keys.clear()
+            self._hotkey_active = False
         log.info(f"快捷键已更新: {old!r} → {new_hotkey!r}")
     
     def _parse_hotkey(self) -> Set[str]:
@@ -145,9 +149,12 @@ class MacOSHotkeyListener(HotkeyListener):
         with self._lock:
             self._pressed_keys.add(key_name)
             required = self._parse_hotkey()
-            if required and required.issubset(self._pressed_keys):
+            # 触发后不清 _pressed_keys：修饰键还按着时松开主键再按应能再次触发
+            # （toggle 取消置顶）；用 _hotkey_active 挡长按 auto-repeat 重复触发，
+            # 任一必需键松开后在 _on_release 里复位。
+            if required and required.issubset(self._pressed_keys) and not self._hotkey_active:
                 log.info(f"快捷键触发: {self._hotkey!r}")
-                self._pressed_keys.clear()
+                self._hotkey_active = True
                 triggered = True
         if triggered:
             threading.Thread(
@@ -163,6 +170,8 @@ class MacOSHotkeyListener(HotkeyListener):
             self._pressed_keys.discard(key_name)
             if key_name == 'cmd':
                 self._pressed_keys &= {'ctrl', 'alt', 'shift', 'cmd', 'super'}
+            if not self._parse_hotkey().issubset(self._pressed_keys):
+                self._hotkey_active = False
     
     def _safe_callback(self) -> None:
         """安全执行回调"""

@@ -8,6 +8,6 @@ TopMost Tool - 跨平台窗口置顶工具
 
 from main import main
 
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 __author__ = "iuliysii"
 __all__ = ["main"]

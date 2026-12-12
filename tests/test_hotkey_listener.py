@@ -108,6 +108,7 @@ class TestPynputHotkeyNames(unittest.TestCase):
         listener._hotkey = hotkey
         listener._callback = lambda: fired.append(1)
         listener._pressed_keys.clear()
+        listener._hotkey_active = False
         for key in keys:
             listener._on_press(key)
         deadline = time.time() + 2
@@ -131,6 +132,28 @@ class TestPynputHotkeyNames(unittest.TestCase):
         self._assert_fires(MacOSHotkeyListener(), "super+t", [Key.cmd, KeyCode.from_char('t')])
         self._assert_fires(MacOSHotkeyListener(), "win+t", [Key.cmd, KeyCode.from_char('t')])
         self._assert_fires(MacOSHotkeyListener(), "ctrl+escape", [Key.ctrl, Key.esc])
+
+    def test_hold_modifier_repress_main_key_refires(self):
+        # 按住 Ctrl 连按两次 Space 应触发两次（第二次取消置顶）；
+        # 长按 Space 的 auto-repeat（无 release 的重复 press）只触发一次。
+        from platforms.linux.hotkey_listener import LinuxHotkeyListener
+        from platforms.macos.hotkey_listener import MacOSHotkeyListener
+        for listener in (LinuxHotkeyListener(), MacOSHotkeyListener()):
+            fired = []
+            listener._hotkey = "ctrl+space"
+            listener._callback = lambda: fired.append(1)
+            listener._on_press(Key.ctrl)
+            listener._on_press(Key.space)
+            listener._on_press(Key.space)  # auto-repeat，未松开
+            listener._on_release(Key.space)
+            listener._on_press(Key.space)  # Ctrl 还按着，再按应再触发
+            listener._on_release(Key.space)
+            listener._on_release(Key.ctrl)
+            deadline = time.time() + 2
+            while len(fired) < 2 and time.time() < deadline:
+                time.sleep(0.01)
+            time.sleep(0.1)
+            self.assertEqual(len(fired), 2, type(listener).__name__)
 
 
 if __name__ == "__main__":

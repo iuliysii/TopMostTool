@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.3] - 2026-12-12
+
+### Fixed
+- Linux/macOS 按住修饰键连按第二次不触发：触发后把仍按住的修饰键也清掉，松开主键再按（如 Ctrl 不松再按 Space 取消置顶）被吞。现保留按键状态、用 active 标志挡长按 auto-repeat，任一必需键松开后复位；加按键序列回归测试。
+- 保留组合可被别名拼写绕过：`super+l`（锁屏）、`super+d`、`super+tab`、`alt+escape` 等换个拼写就通过校验。现 win/cmd/super 与 escape/esc 归一后查保留表，同键别名叠加（`win+super+l`）也拒绝。
+
 ## [1.2.2] - 2026-12-11
 
 ### Fixed

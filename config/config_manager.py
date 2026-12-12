@@ -34,6 +34,19 @@ RESERVED_HOTKEYS = RESERVED_HOTKEYS - {"alt+space"}
 
 _MODIFIERS = frozenset({"ctrl", "alt", "shift", "win", "cmd", "super"})
 _STRONG_MODIFIERS = frozenset({"ctrl", "alt", "win", "cmd", "super"})
+_MODIFIER_ALIASES = {"win": "meta", "cmd": "meta", "super": "meta"}
+_MAIN_KEY_ALIASES = {"escape": "esc"}
+
+
+def _canonical_hotkey(hotkey: str) -> str:
+    """保留表条目归一成与 validate_hotkey 候选相同的规范形。"""
+    parts = [p.strip() for p in hotkey.lower().split("+") if p.strip()]
+    mods = [_MODIFIER_ALIASES.get(p, p) for p in parts if p in _MODIFIERS]
+    mains = [_MAIN_KEY_ALIASES.get(p, p) for p in parts if p not in _MODIFIERS]
+    order = ["ctrl", "alt", "shift", "meta"]
+    return "+".join(sorted(mods, key=order.index) + mains)
+
+
 _MAIN_KEYS = frozenset(
     {"space", "tab", "enter", "esc", "escape", "home", "end",
      "pageup", "pagedown", "insert", "delete", "backspace"}
@@ -41,6 +54,9 @@ _MAIN_KEYS = frozenset(
     | {chr(c) for c in range(ord("a"), ord("z") + 1)}
     | {str(i) for i in range(10)}
 )
+
+
+_RESERVED_CANONICAL = frozenset(_canonical_hotkey(h) for h in RESERVED_HOTKEYS)
 
 
 def validate_hotkey(hotkey) -> bool:
@@ -61,10 +77,20 @@ def validate_hotkey(hotkey) -> bool:
         return False
     if not any(m in _STRONG_MODIFIERS for m in modifiers):
         return False
-    # 规范序（修饰键按固定序 + 主键）后查保留表，避免顺序绕过
-    order = ["ctrl", "alt", "shift", "win", "cmd", "super"]
-    canonical = "+".join(sorted(modifiers, key=order.index) + main_keys)
-    return canonical not in RESERVED_HOTKEYS
+    # 别名归一后查保留表：win/cmd/super 是同一物理修饰键在不同平台的叫法
+    # （对话框在 Linux/macOS 录制得到 super），escape 与 esc 同键。
+    # 不归一的话 super+l（锁屏）、alt+escape（切窗口）等保留组合换个拼写就绕过。
+    # 保留表本身也按同一规则归一（见 _RESERVED_CANONICAL），避免把 cmd+q
+    # 映射成表里没有的 win+q 反而放行。
+    canon_mods = [_MODIFIER_ALIASES.get(m, m) for m in modifiers]
+    if len(canon_mods) != len(set(canon_mods)):
+        return False  # win+super+l 这类同键别名叠加
+    order = ["ctrl", "alt", "shift", "meta"]
+    canonical = "+".join(
+        sorted(canon_mods, key=order.index)
+        + [_MAIN_KEY_ALIASES.get(main_keys[0], main_keys[0])]
+    )
+    return canonical not in _RESERVED_CANONICAL
 
 
 @dataclass
@@ -75,7 +101,7 @@ class AppConfig:
     notify_on_topmost: bool = True
     show_title_prefix: bool = False
     language: str = "zh_CN"
-    version: str = "1.2.2"
+    version: str = "1.2.3"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",

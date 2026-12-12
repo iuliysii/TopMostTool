@@ -1,8 +1,8 @@
 # UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 2, 2, 0),
-    prodvers=(1, 2, 2, 0),
+    filevers=(1, 2, 3, 0),
+    prodvers=(1, 2, 3, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -18,12 +18,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', 'TopMost Tool'),
             StringStruct('FileDescription', 'TopMost Tool'),
-            StringStruct('FileVersion', '1.2.2.0'),
+            StringStruct('FileVersion', '1.2.3.0'),
             StringStruct('InternalName', 'TopMostTool'),
             StringStruct('LegalCopyright', 'Copyright (C) 2026'),
             StringStruct('OriginalFilename', 'TopMostTool.exe'),
             StringStruct('ProductName', 'TopMost Tool'),
-            StringStruct('ProductVersion', '1.2.2.0')
+            StringStruct('ProductVersion', '1.2.3.0')
           ]
         )
       ]

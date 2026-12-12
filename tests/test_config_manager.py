@@ -129,5 +129,26 @@ class TestConfigPersistence(unittest.TestCase):
         self.assertTrue(data["autostart"])
 
 
+
+class TestReservedHotkeyAliases(unittest.TestCase):
+    """保留组合换别名拼写（super/cmd/win、escape/esc）也必须拒绝。"""
+
+    def test_alias_spellings_of_reserved_rejected(self):
+        v = config_manager.validate_hotkey
+        for hotkey in ("alt+escape", "super+l", "cmd+l", "super+d",
+                       "super+tab", "super+q", "win+q",
+                       "ctrl+shift+escape", "win+super+l"):
+            self.assertFalse(v(hotkey), hotkey)
+
+    def test_non_reserved_alias_spellings_allowed(self):
+        v = config_manager.validate_hotkey
+        for hotkey in ("win+t", "super+t", "cmd+t", "ctrl+escape", "ctrl+space"):
+            self.assertTrue(v(hotkey), hotkey)
+
+    def test_reserved_alias_config_resets_to_default(self):
+        self.assertEqual(
+            config_manager.AppConfig(hotkey="super+l").hotkey, "ctrl+space")
+
+
 if __name__ == "__main__":
     unittest.main()
