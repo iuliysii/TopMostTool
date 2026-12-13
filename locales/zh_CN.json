@@ -37,7 +37,8 @@
     "hotkey_hint": "按 {hotkey} 置顶/取消置顶当前窗口",
     "save": "保存",
     "close": "关闭",
-    "saved": "设置已保存"
+    "saved": "设置已保存",
+    "save_failed": "保存设置失败，请检查配置路径或写入权限"
   },
   "hotkey_dialog": {
     "title": "设置快捷键",

@@ -117,12 +117,17 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
     
     def save_settings():
         from config import config_manager
-        config_manager.update(
+        ok = config_manager.update(
             notify_on_topmost=notify_var.get(),
             show_title_prefix=prefix_var.get(),
         )
-        messagebox.showinfo(t('settings.saved'), t('settings.saved'))
-        log.info("设置已保存")
+        if ok:
+            messagebox.showinfo(t('settings.saved'), t('settings.saved'))
+            log.info("设置已保存")
+        else:
+            # 落盘失败不能报已保存：用户以为存上了，重启就丢
+            messagebox.showerror(t('settings.save_failed'), t('settings.save_failed'))
+            log.error("设置保存失败")
     
     save_btn = ttk.Button(button_frame, text=t('settings.save'), command=save_settings)
     save_btn.pack(side=tk.RIGHT, padx=(10, 0))

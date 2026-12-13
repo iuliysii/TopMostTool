@@ -101,7 +101,7 @@ class AppConfig:
     notify_on_topmost: bool = True
     show_title_prefix: bool = False
     language: str = "zh_CN"
-    version: str = "1.2.3"
+    version: str = "1.2.4"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
@@ -227,15 +227,19 @@ def load() -> AppConfig:
     return _config_cache
 
 
-def save(config: Optional[AppConfig] = None) -> None:
-    """保存配置到文件（原子写入）"""
+def save(config: Optional[AppConfig] = None) -> bool:
+    """保存配置到文件（原子写入），返回是否真正落盘。
+
+    失败只记日志不够：调用方（设置界面）据此区分已保存与保存失败，
+    不能再把写不进去报成已保存。
+    """
     global _config_cache
-    
+
     if config is not None:
         _config_cache = config
-    
+
     if _config_cache is None:
-        return
+        return False
     
     path = _config_path()
     parent_dir = os.path.dirname(path)
@@ -245,7 +249,7 @@ def save(config: Optional[AppConfig] = None) -> None:
             os.makedirs(parent_dir, exist_ok=True)
         except Exception as e:
             log.error(f"Failed to create config directory: {e}")
-            return
+            return False
     
     temp_path = f"{path}.tmp"
     try:
@@ -258,6 +262,7 @@ def save(config: Optional[AppConfig] = None) -> None:
             os.rename(temp_path, path)
         
         log.debug(f"Config saved to: {path}")
+        return True
     except Exception as e:
         log.error(f"Failed to save config: {e}")
         if os.path.exists(temp_path):
@@ -265,6 +270,7 @@ def save(config: Optional[AppConfig] = None) -> None:
                 os.remove(temp_path)
             except Exception:
                 pass
+        return False
 
 
 def get() -> AppConfig:
@@ -276,13 +282,19 @@ def get() -> AppConfig:
 
 
 def update(**kwargs) -> bool:
-    """批量更新配置项，返回是否成功"""
+    """批量更新配置项，返回是否成功（无变更也算成功；被拒或落盘失败返回 False）。
+
+    落盘失败时回滚内存值且不通知回调，避免运行期用着重启就丢的配置。
+    """
     config = get()
     changed = False
+    rejected = False
+    previous = {}
     
     for key, value in kwargs.items():
         if not hasattr(config, key):
             log.warning(f"Unknown config key: {key}")
+            rejected = True
             continue
         
         # 类型与取值校验：坏值拒绝写入，不静默污染配置
@@ -290,30 +302,39 @@ def update(**kwargs) -> bool:
         if expected is bool:
             if not isinstance(value, bool):
                 log.warning(f"Config update rejected: {key} must be bool")
+                rejected = True
                 continue
         elif not isinstance(value, expected):
             log.warning(f"Config update rejected: {key} must be {expected.__name__}")
+            rejected = True
             continue
         if key == "hotkey" and not validate_hotkey(value):
             log.warning(f"Config update rejected: invalid hotkey {value!r}")
+            rejected = True
             continue
         if key == "language" and value not in AppConfig.VALID_LANGUAGES:
             log.warning(f"Config update rejected: invalid language {value!r}")
+            rejected = True
             continue
         old_value = getattr(config, key)
         if old_value != value:
             try:
+                previous.setdefault(key, old_value)
                 setattr(config, key, value)
                 changed = True
                 log.info(f"Config updated: {key} = {value}")
             except Exception as e:
                 log.error(f"Failed to set {key}: {e}")
-    
+                rejected = True
+
     if changed:
-        save(config)
+        if not save(config):
+            for key, old_value in previous.items():
+                setattr(config, key, old_value)
+            return False
         _notify_change(config)
-    
-    return changed
+
+    return not rejected
 
 
 def on_change(callback: Callable[[AppConfig], None]) -> None:

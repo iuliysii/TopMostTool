@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.4] - 2026-12-13
+
+### Fixed
+- 配置保存失败被吞、界面误报「设置已保存」：配置路径不可写时文件没落盘，`update()` 仍返回成功、设置窗无条件报已保存，重启后设置丢失。现 `save()`/`update()` 返回真实落盘结果，失败时回滚内存值且不通知回调，设置窗按结果报成功/失败（新增 `settings.save_failed` 文案）；加落盘失败回归测试。
+
 ## [1.2.3] - 2026-12-12
 
 ### Fixed

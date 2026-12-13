@@ -152,3 +152,46 @@ class TestReservedHotkeyAliases(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSaveFailureReporting(unittest.TestCase):
+    """配置落盘失败不能报成功：save/update 返回 False、内存回滚、不通知。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.blocker = os.path.join(self.temp_dir, "blocker")
+        with open(self.blocker, "w") as f:
+            f.write("x")
+        # blocker 是文件，其下建目录必失败，模拟配置路径不可写
+        self.bad_file = os.path.join(self.blocker, "sub", "config.json")
+        self.original_path = config_manager._config_path
+        config_manager._config_path = lambda: self.bad_file
+        config_manager._config_cache = config_manager.AppConfig()
+
+    def tearDown(self):
+        config_manager._config_path = self.original_path
+        config_manager._config_cache = None
+        os.remove(self.blocker)
+        os.rmdir(self.temp_dir)
+
+    def test_save_returns_false_when_unwritable(self):
+        self.assertFalse(config_manager.save(config_manager.get()))
+        self.assertFalse(os.path.exists(self.bad_file))
+
+    def test_update_returns_false_and_rolls_back(self):
+        notified = []
+        config_manager.on_change(notified.append)
+        try:
+            ok = config_manager.update(notify_on_topmost=False)
+        finally:
+            config_manager._change_callbacks.remove(notified.append)
+        self.assertFalse(ok)
+        self.assertTrue(config_manager.get().notify_on_topmost)
+        self.assertEqual(notified, [])
+
+    def test_update_no_change_is_success(self):
+        self.assertTrue(config_manager.update(notify_on_topmost=True))
+
+    def test_update_rejected_value_is_failure(self):
+        self.assertFalse(config_manager.update(notify_on_topmost="yes"))
+        self.assertTrue(config_manager.get().notify_on_topmost)

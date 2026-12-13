@@ -37,7 +37,8 @@
     "hotkey_hint": "Press {hotkey} to pin/unpin current window",
     "save": "Save",
     "close": "Close",
-    "saved": "Settings saved"
+    "saved": "Settings saved",
+    "save_failed": "Failed to save settings. Please check the config path or write permissions."
   },
   "hotkey_dialog": {
     "title": "Set Hotkey",
