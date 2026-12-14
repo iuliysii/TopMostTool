@@ -133,6 +133,17 @@ class TestPynputHotkeyNames(unittest.TestCase):
         self._assert_fires(MacOSHotkeyListener(), "win+t", [Key.cmd, KeyCode.from_char('t')])
         self._assert_fires(MacOSHotkeyListener(), "ctrl+escape", [Key.ctrl, Key.esc])
 
+    def test_shift_digit_fires(self):
+        # Shift+数字排上报符号字符（! / (），配置写的是数字；
+        # 不映射的话 ctrl+shift+1 校验合法却永远触发不了
+        from platforms.linux.hotkey_listener import LinuxHotkeyListener
+        from platforms.macos.hotkey_listener import MacOSHotkeyListener
+        for listener in (LinuxHotkeyListener(), MacOSHotkeyListener()):
+            self._assert_fires(listener, "ctrl+shift+1",
+                               [Key.ctrl, Key.shift, KeyCode.from_char('!')])
+            self._assert_fires(listener, "ctrl+shift+9",
+                               [Key.ctrl, Key.shift, KeyCode.from_char('(')])
+
     def test_hold_modifier_repress_main_key_refires(self):
         # 按住 Ctrl 连按两次 Space 应触发两次（第二次取消置顶）；
         # 长按 Space 的 auto-repeat（无 release 的重复 press）只触发一次。
@@ -154,6 +165,48 @@ class TestPynputHotkeyNames(unittest.TestCase):
                 time.sleep(0.01)
             time.sleep(0.1)
             self.assertEqual(len(fired), 2, type(listener).__name__)
+
+
+try:
+    from ui.hotkey_dialog import _recorded_key_name
+    _HAS_TK_DIALOG = True
+except Exception:
+    _HAS_TK_DIALOG = False
+
+
+@unittest.skipUnless(_HAS_TK_DIALOG, "tkinter not available")
+class TestHotkeyDialogRecording(unittest.TestCase):
+    """对话框录制必须能录进校验合法的命名主键与 Shift+数字。
+
+    以前 keysym 处理链只认修饰键/space/F 键/单字符，
+    Ctrl+Home、Ctrl+Shift+1 按下去被直接丢弃、录制没反应。
+    """
+
+    def test_named_main_keys_recordable(self):
+        cases = {
+            'Home': 'home', 'End': 'end', 'Prior': 'pageup',
+            'Next': 'pagedown', 'Insert': 'insert', 'Delete': 'delete',
+            'BackSpace': 'backspace', 'Escape': 'esc', 'Tab': 'tab',
+            'Return': 'enter', 'space': 'space', 'F9': 'f9', 't': 't',
+            'KP_1': '1',
+        }
+        for keysym, expected in cases.items():
+            self.assertEqual(_recorded_key_name(keysym), expected, keysym)
+
+    def test_shift_digit_keysyms_record_as_digits(self):
+        cases = {
+            'exclam': '1', 'at': '2', 'numbersign': '3', 'dollar': '4',
+            'percent': '5', 'asciicircum': '6', 'ampersand': '7',
+            'asterisk': '8', 'parenleft': '9', 'parenright': '0',
+        }
+        for keysym, expected in cases.items():
+            self.assertEqual(_recorded_key_name(keysym), expected, keysym)
+
+    def test_modifiers_and_unrecordable(self):
+        self.assertEqual(_recorded_key_name('Control_L'), 'ctrl')
+        self.assertEqual(_recorded_key_name('Super_R'), 'super')
+        self.assertIsNone(_recorded_key_name('Caps_Lock'))
+        self.assertIsNone(_recorded_key_name('minus'))
 
 
 if __name__ == "__main__":

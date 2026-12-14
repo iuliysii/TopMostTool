@@ -22,6 +22,13 @@ except ImportError as e:
 
 log = logging.getLogger(__name__)
 
+# Shift+数字排上报的是符号字符（US 布局），配置/校验用的是数字本身，
+# 不映射的话 ctrl+shift+1 这类合法快捷键永远触发不了
+_SHIFTED_DIGITS = {
+    '!': '1', '@': '2', '#': '3', '$': '4', '%': '5',
+    '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
+}
+
 
 class LinuxHotkeyListener(HotkeyListener):
     """Linux 快捷键监听器实现"""
@@ -103,6 +110,8 @@ class LinuxHotkeyListener(HotkeyListener):
         """将按键转换为名称"""
         if isinstance(key, KeyCode):
             char = key.char
+            if char in _SHIFTED_DIGITS:
+                return _SHIFTED_DIGITS[char]
             if char:
                 if ' ' <= char <= '~':
                     return char.lower()

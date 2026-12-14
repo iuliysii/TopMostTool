@@ -14,6 +14,42 @@ log = logging.getLogger(__name__)
 
 _dialog_open: bool = False
 
+# Tk keysym -> 配置/校验用的键名。命名主键（home/end/pageup 等）和
+# Shift+数字（keysym 是 exclam/parenleft 这类符号名）以前不在表里，
+# 录制时被直接丢弃：校验合法、监听器也支持的快捷键在对话框里录不进去，
+# 按了没反应只能取消。Prior/Next 是 Tk 对 PageUp/PageDown 的 keysym。
+_KEYSYM_ALIASES = {
+    'control_l': 'ctrl', 'control_r': 'ctrl',
+    'alt_l': 'alt', 'alt_r': 'alt',
+    'shift_l': 'shift', 'shift_r': 'shift',
+    'win_l': 'win', 'win_r': 'win',
+    'super_l': 'super', 'super_r': 'super',
+    'meta_l': 'super', 'meta_r': 'super',
+    'escape': 'esc', 'return': 'enter',
+    'prior': 'pageup', 'next': 'pagedown',
+    'exclam': '1', 'at': '2', 'numbersign': '3', 'dollar': '4',
+    'percent': '5', 'asciicircum': '6', 'ampersand': '7',
+    'asterisk': '8', 'parenleft': '9', 'parenright': '0',
+    **{f'kp_{i}': str(i) for i in range(10)},
+}
+_NAMED_MAIN_KEYS = frozenset({
+    'space', 'tab', 'home', 'end', 'insert', 'delete', 'backspace',
+})
+
+
+def _recorded_key_name(keysym: str) -> Optional[str]:
+    """把录制到的 Tk keysym 归一成配置键名，不可录制的键返回 None。"""
+    key = keysym.lower()
+    if key in _KEYSYM_ALIASES:
+        return _KEYSYM_ALIASES[key]
+    if key in _NAMED_MAIN_KEYS:
+        return key
+    if key.startswith('f') and key[1:].isdigit():
+        return key
+    if len(key) == 1 and key.isalnum():
+        return key
+    return None
+
 
 def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
     """
@@ -88,25 +124,8 @@ def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
         if not is_recording[0]:
             return
         
-        key = event.keysym.lower()
-        
-        if key in ('control_l', 'control_r'):
-            key = 'ctrl'
-        elif key in ('alt_l', 'alt_r'):
-            key = 'alt'
-        elif key in ('shift_l', 'shift_r'):
-            key = 'shift'
-        elif key in ('win_l', 'win_r'):
-            key = 'win'
-        elif key in ('super_l', 'super_r', 'meta_l', 'meta_r'):
-            key = 'super'
-        elif key == 'space':
-            key = 'space'
-        elif key.startswith('f') and key[1:].isdigit():
-            key = key
-        elif len(key) == 1 and key.isalnum():
-            key = key
-        else:
+        key = _recorded_key_name(event.keysym)
+        if key is None:
             return
         
         if key not in recorded_keys:

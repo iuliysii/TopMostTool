@@ -21,6 +21,14 @@ except ImportError as e:
 
 log = logging.getLogger(__name__)
 
+# Shift+数字排上报的是符号字符（US 布局），配置/校验用的是数字本身，
+# 不映射的话 ctrl+shift+1 这类合法快捷键永远触发不了（char 优先于 vk 表，
+# vk 里明明有数字也轮不到）
+_SHIFTED_DIGITS = {
+    '!': '1', '@': '2', '#': '3', '$': '4', '%': '5',
+    '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
+}
+
 _MACOS_VK_MAP = {
     0: 'a', 1: 's', 2: 'd', 3: 'f', 4: 'h', 5: 'g', 6: 'z', 7: 'x',
     8: 'c', 9: 'v', 11: 'b', 12: 'q', 13: 'w', 14: 'e', 15: 'r',
@@ -116,6 +124,8 @@ class MacOSHotkeyListener(HotkeyListener):
         """将按键转换为名称"""
         if isinstance(key, KeyCode):
             char = key.char
+            if char in _SHIFTED_DIGITS:
+                return _SHIFTED_DIGITS[char]
             if char and 32 <= ord(char) < 127:
                 return char.lower()
             vk = key.vk

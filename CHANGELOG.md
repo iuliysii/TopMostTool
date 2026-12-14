@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5] - 2026-12-14
+
+### Fixed
+- 合法快捷键录不进、触发不了：命名主键（`ctrl+home`/`ctrl+end`/`ctrl+pageup`/`ctrl+insert`/`ctrl+delete`/`ctrl+backspace`/`ctrl+esc` 等）与 `ctrl+shift+数字` 校验都合法，但快捷键对话框录制时 keysym（Home/Prior/exclam 等）不在处理表里被直接丢弃，按了没反应只能取消；且 Linux/macOS 监听器把 Shift+数字排上报的符号字符（`!`/`(`）原样拿去比对，`ctrl+shift+1` 就算写进配置也永远触发不了。现对话框补全 keysym 映射（命名键、Shift+数字、小键盘数字），两平台监听器把符号字符映射回数字；加录制映射与触发回归测试。
+
 ## [1.2.4] - 2026-12-13
 
 ### Fixed
