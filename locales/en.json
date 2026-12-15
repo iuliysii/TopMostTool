@@ -26,7 +26,6 @@
     "title": "TopMost Tool Settings",
     "general": "General Settings",
     "show_notifications": "Show notification when pinning",
-    "show_title_prefix": "Show pin marker in window title",
     "hotkey_section": "Hotkey Settings",
     "current_hotkey": "Current hotkey: {hotkey}",
     "change": "Change",

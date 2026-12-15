@@ -66,14 +66,6 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
     )
     notify_check.pack(anchor=tk.W, pady=5)
     
-    prefix_var = tk.BooleanVar(value=config.show_title_prefix)
-    prefix_check = ttk.Checkbutton(
-        settings_frame,
-        text=t('settings.show_title_prefix'),
-        variable=prefix_var
-    )
-    prefix_check.pack(anchor=tk.W, pady=5)
-    
     hotkey_frame = ttk.LabelFrame(main_frame, text=t('settings.hotkey_section'), padding="10")
     hotkey_frame.pack(fill=tk.X, pady=(0, 15))
     
@@ -119,7 +111,6 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
         from config import config_manager
         ok = config_manager.update(
             notify_on_topmost=notify_var.get(),
-            show_title_prefix=prefix_var.get(),
         )
         if ok:
             messagebox.showinfo(t('settings.saved'), t('settings.saved'))

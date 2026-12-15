@@ -23,7 +23,7 @@ class TestAppConfig(unittest.TestCase):
         self.assertEqual(config.hotkey, "ctrl+space")
         self.assertFalse(config.autostart)
         self.assertTrue(config.notify_on_topmost)
-        self.assertFalse(config.show_title_prefix)
+        self.assertFalse(hasattr(config, "show_title_prefix"))
     
     def test_hotkey_normalization(self):
         """测试快捷键规范化"""
@@ -63,6 +63,12 @@ class TestAppConfig(unittest.TestCase):
         config = config_manager.AppConfig.from_dict(data)
         self.assertEqual(config.hotkey, "ctrl+f12")
         self.assertFalse(hasattr(config, "unknown_field"))
+
+    def test_from_dict_ignores_removed_show_title_prefix(self):
+        """旧 config.json 残留已下线的 show_title_prefix 时加载不报错、不保留"""
+        config = config_manager.AppConfig.from_dict({"show_title_prefix": True})
+        self.assertFalse(hasattr(config, "show_title_prefix"))
+        self.assertNotIn("show_title_prefix", config.to_dict())
 
 
 class TestConfigManager(unittest.TestCase):

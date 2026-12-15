@@ -26,7 +26,6 @@
     "title": "TopMost Tool 设置",
     "general": "常规设置",
     "show_notifications": "置顶时显示气泡通知",
-    "show_title_prefix": "窗口标题显示置顶标记",
     "hotkey_section": "快捷键设置",
     "current_hotkey": "当前快捷键: {hotkey}",
     "change": "修改",

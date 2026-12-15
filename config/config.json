@@ -2,7 +2,6 @@
   "hotkey": "ctrl+space",
   "autostart": false,
   "notify_on_topmost": true,
-  "show_title_prefix": false,
   "language": "zh_CN",
-  "version": "1.2.6"
+  "version": "1.2.7"
 }

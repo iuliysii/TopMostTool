@@ -33,11 +33,11 @@ def main() -> None:
             pass
         print(json.dumps({"hotkey": new_hotkey}))
     elif mode == "settings":
-        before = (config.notify_on_topmost, config.show_title_prefix, config.hotkey)
+        before = (config.notify_on_topmost, config.hotkey)
         from ui.settings_window import show_settings_window
         show_settings_window(None, config)
         after_cfg = config_manager.load()
-        after = (after_cfg.notify_on_topmost, after_cfg.show_title_prefix, after_cfg.hotkey)
+        after = (after_cfg.notify_on_topmost, after_cfg.hotkey)
         print(json.dumps({"saved": before != after, "hotkey": after_cfg.hotkey}))
     else:
         sys.exit(1)
