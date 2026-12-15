@@ -78,7 +78,7 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._win32 --icon "assets/icon.ico" --add-data "locales;locales" main.py
+          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._win32 --icon "assets/icon.ico" --add-data "locales;locales" --add-data "assets;assets" --version-file version_info.txt main.py
 
       - name: Rename for release
         run: |
@@ -117,7 +117,7 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._darwin --hidden-import pynput.keyboard._darwin --add-data "locales:locales" main.py
+          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._darwin --hidden-import pynput.keyboard._darwin --add-data "locales:locales" --add-data "assets:assets" main.py
 
       - name: Rename for release
         run: |
@@ -161,7 +161,7 @@ jobs:
 
       - name: Build executable
         run: |
-          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._gtk --hidden-import pynput.keyboard._xorg --add-data "locales:locales" main.py
+          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._gtk --hidden-import pynput.keyboard._xorg --add-data "locales:locales" --add-data "assets:assets" main.py
 
       - name: Rename for release
         run: |
