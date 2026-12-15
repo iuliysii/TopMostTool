@@ -156,10 +156,6 @@ class TestReservedHotkeyAliases(unittest.TestCase):
             config_manager.AppConfig(hotkey="super+l").hotkey, "ctrl+space")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestSaveFailureReporting(unittest.TestCase):
     """配置落盘失败不能报成功：save/update 返回 False、内存回滚、不通知。"""
 
@@ -201,3 +197,195 @@ class TestSaveFailureReporting(unittest.TestCase):
     def test_update_rejected_value_is_failure(self):
         self.assertFalse(config_manager.update(notify_on_topmost="yes"))
         self.assertTrue(config_manager.get().notify_on_topmost)
+
+
+class TestSettingsWindowHotkeyPersistence(unittest.TestCase):
+    """设置窗口修改快捷键必须真正落盘，且对话框复用父窗不产生跨解释器空白标签。"""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import tkinter as tk
+            cls._root = tk.Tk()
+            cls._root.withdraw()
+        except Exception as e:
+            cls._root = None
+            cls._tk_skip_reason = f"tkinter display unavailable: {e}"
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._root is not None:
+            try:
+                cls._root.destroy()
+            except Exception:
+                pass
+            cls._root = None
+
+    def setUp(self):
+        if self._root is None:
+            self.skipTest(self._tk_skip_reason)
+        self.temp_dir = tempfile.mkdtemp()
+        self.config_file = os.path.join(self.temp_dir, "config.json")
+        self.original_path = config_manager._config_path
+        config_manager._config_path = lambda: self.config_file
+        config_manager._config_cache = None
+
+    def tearDown(self):
+        config_manager._config_path = self.original_path
+        config_manager._config_cache = None
+        for name in os.listdir(self.temp_dir):
+            os.remove(os.path.join(self.temp_dir, name))
+        os.rmdir(self.temp_dir)
+
+    def _make_window(self):
+        import tkinter as tk
+        win = tk.Toplevel(self._root)
+        win.withdraw()
+        return win
+
+    @staticmethod
+    def _find_widgets(root, widget_class):
+        found = []
+        for child in root.winfo_children():
+            if child.winfo_class() == widget_class:
+                found.append(child)
+            found.extend(TestSettingsWindowHotkeyPersistence._find_widgets(child, widget_class))
+        return found
+
+    def test_change_hotkey_in_subprocess_mode_persists_to_disk(self):
+        from unittest.mock import patch
+        from core.i18n import init as init_i18n, t
+        from ui import settings_window
+
+        init_i18n("zh_CN")
+        cfg = config_manager.load()
+        self.assertTrue(config_manager.save(cfg))
+
+        win = self._make_window()
+        try:
+            settings_window._create_widgets(win, None, cfg)
+            change_btn = [
+                b for b in self._find_widgets(win, "TButton")
+                if b.cget("text") == t("settings.change")
+            ][0]
+            with patch("ui.hotkey_dialog.show_hotkey_dialog", return_value="ctrl+f9") as mock_dlg:
+                change_btn.invoke()
+            mock_dlg.assert_called_once_with("ctrl+space", parent=win)
+            labels_text = "\n".join(
+                str(lbl.cget("text")) for lbl in self._find_widgets(win, "TLabel")
+            )
+            self.assertIn("CTRL+F9", labels_text)
+        finally:
+            win.destroy()
+
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            disk = json.load(f)
+        self.assertEqual(disk["hotkey"], "ctrl+f9")
+        self.assertEqual(config_manager.load().hotkey, "ctrl+f9")
+
+    def test_change_hotkey_in_tray_mode_persists_to_disk(self):
+        from unittest.mock import Mock, patch
+        from core.i18n import init as init_i18n, t
+        from ui import settings_window
+
+        init_i18n("zh_CN")
+        cfg = config_manager.load()
+        self.assertTrue(config_manager.save(cfg))
+
+        tray = Mock()
+        tray.on_hotkey_change.side_effect = lambda hk: config_manager.update(hotkey=hk)
+
+        win = self._make_window()
+        try:
+            settings_window._create_widgets(win, tray, cfg)
+            change_btn = [
+                b for b in self._find_widgets(win, "TButton")
+                if b.cget("text") == t("settings.change")
+            ][0]
+            with patch("ui.hotkey_dialog.show_hotkey_dialog", return_value="ctrl+f12"):
+                change_btn.invoke()
+            tray.on_hotkey_change.assert_called_once_with("ctrl+f12")
+        finally:
+            win.destroy()
+
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            disk = json.load(f)
+        self.assertEqual(disk["hotkey"], "ctrl+f12")
+
+    def test_change_hotkey_unwritable_rolls_back_and_reports_error(self):
+        from unittest.mock import patch
+        from core.i18n import init as init_i18n, t
+        from ui import settings_window
+
+        init_i18n("zh_CN")
+        blocker = os.path.join(self.temp_dir, "blocker")
+        with open(blocker, "w", encoding="utf-8") as f:
+            f.write("x")
+        bad_file = os.path.join(blocker, "sub", "config.json")
+        config_manager._config_path = lambda: bad_file
+        cfg = config_manager.AppConfig(hotkey="ctrl+space")
+        config_manager._config_cache = cfg
+
+        win = self._make_window()
+        try:
+            settings_window._create_widgets(win, None, cfg)
+            change_btn = [
+                b for b in self._find_widgets(win, "TButton")
+                if b.cget("text") == t("settings.change")
+            ][0]
+            with patch("ui.hotkey_dialog.show_hotkey_dialog", return_value="ctrl+f9"), \
+                 patch("ui.settings_window.messagebox.showerror") as mock_err:
+                change_btn.invoke()
+            mock_err.assert_called_once()
+            self.assertEqual(cfg.hotkey, "ctrl+space")
+            self.assertEqual(config_manager.get().hotkey, "ctrl+space")
+            labels_text = "\n".join(
+                str(lbl.cget("text")) for lbl in self._find_widgets(win, "TLabel")
+            )
+            self.assertIn("CTRL+SPACE", labels_text)
+            self.assertNotIn("CTRL+F9", labels_text)
+        finally:
+            win.destroy()
+
+    def test_hotkey_dialog_with_parent_displays_and_updates_hotkey(self):
+        import tkinter as tk
+        from core.i18n import init as init_i18n, t
+        from ui import hotkey_dialog
+
+        init_i18n("zh_CN")
+        observed = {}
+        orig_wait = tk.Toplevel.wait_window
+
+        def fake_wait(dlg):
+            tv_labels = [
+                lbl for lbl in self._find_widgets(dlg, "TLabel")
+                if str(lbl.cget("textvariable"))
+            ]
+            self.assertEqual(len(tv_labels), 1)
+            tv = str(tv_labels[0].cget("textvariable"))
+            observed["initial"] = dlg.getvar(tv)
+            preset_btn = [
+                b for b in self._find_widgets(dlg, "TButton")
+                if b.cget("text") == "CTRL+F9"
+            ][0]
+            preset_btn.invoke()
+            observed["after_preset"] = dlg.getvar(tv)
+            ok_btn = [
+                b for b in self._find_widgets(dlg, "TButton")
+                if b.cget("text") == t("hotkey_dialog.ok")
+            ][0]
+            ok_btn.invoke()
+
+        tk.Toplevel.wait_window = fake_wait
+        try:
+            res = hotkey_dialog.show_hotkey_dialog("ctrl+space", parent=self._root)
+        finally:
+            tk.Toplevel.wait_window = orig_wait
+
+        self.assertEqual(res, "ctrl+f9")
+        self.assertEqual(observed["initial"], "CTRL+SPACE")
+        self.assertEqual(observed["after_preset"], "CTRL+F9")
+
+
+if __name__ == "__main__":
+    unittest.main()

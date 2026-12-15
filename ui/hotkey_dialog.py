@@ -93,7 +93,7 @@ def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
     )
     title_label.pack(pady=(0, 15))
     
-    hotkey_var = tk.StringVar(value=current_hotkey.upper())
+    hotkey_var = tk.StringVar(master=dialog, value=current_hotkey.upper())
     
     record_frame = ttk.LabelFrame(frame, text=t('hotkey_dialog.record_section'), padding="10")
     record_frame.pack(fill=tk.X, pady=(0, 10))

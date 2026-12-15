@@ -80,18 +80,26 @@ def _create_widgets(window: tk.Tk, tray: 'TrayApp', config: 'AppConfig') -> None
 {t('settings.hotkey_hint', hotkey=hotkey.upper())}"""
     
     def change_hotkey():
+        from config import config_manager
         from ui.hotkey_dialog import show_hotkey_dialog
-        new_hotkey = show_hotkey_dialog(config.hotkey)
-        if new_hotkey:
-            hotkey_label.config(text=t('settings.current_hotkey', hotkey=new_hotkey.upper()))
-            about_label.config(text=_make_about_text(new_hotkey))
-            config.hotkey = new_hotkey
-            if tray is not None and tray.on_hotkey_change:
-                tray.on_hotkey_change(new_hotkey)
-            else:
-                # 子进程模式（tray=None）：先持久化，父进程读回后热更新监听
-                from config import config_manager
-                config_manager.update(hotkey=new_hotkey)
+        new_hotkey = show_hotkey_dialog(config.hotkey, parent=window)
+        if not new_hotkey:
+            return
+        if tray is not None and tray.on_hotkey_change:
+            tray.on_hotkey_change(new_hotkey)
+            actual_hotkey = config_manager.get().hotkey
+        else:
+            # 子进程模式（tray=None）：先持久化，父进程读回后热更新监听。
+            # 不能先改 config.hotkey：config 即 _config_cache，提前就地修改
+            # 会导致 config_manager.update() 认为无变化而跳过落盘。
+            if not config_manager.update(hotkey=new_hotkey):
+                messagebox.showerror(t('settings.save_failed'), t('settings.save_failed'))
+                log.error("快捷键保存失败")
+                return
+            actual_hotkey = config_manager.get().hotkey
+        config.hotkey = actual_hotkey
+        hotkey_label.config(text=t('settings.current_hotkey', hotkey=actual_hotkey.upper()))
+        about_label.config(text=_make_about_text(actual_hotkey))
     
     change_btn = ttk.Button(hotkey_frame, text=t('settings.change'), command=change_hotkey)
     change_btn.pack(side=tk.RIGHT)
