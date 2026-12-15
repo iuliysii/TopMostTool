@@ -92,3 +92,17 @@ def test_wheel_includes_entry_and_resources():
     assert 'py-modules = ["topmost_tool", "main"]' in text
     assert '"locales"' in text and '"assets"' in text
     assert "sys_platform == 'win32'" in text
+
+
+def test_ci_bundles_assets_and_version_file():
+    """CI 打包必须带 assets（托盘图标）且 Windows 带 version-file，
+    否则 Release 包托盘只能显示手绘兜底图标、exe 无版本信息。"""
+    import pathlib
+    root = pathlib.Path(__file__).parent.parent
+    ci = root.joinpath(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert ci.count('--add-data "assets;assets"') == 1  # Windows
+    assert ci.count('--add-data "assets:assets"') == 2  # macOS + Linux
+    assert "--version-file version_info.txt" in ci
+    assert root.joinpath("assets/icon.png").exists()
+    tray = root.joinpath("ui/tray_app.py").read_text(encoding="utf-8")
+    assert '"icon.png"' in tray  # 回退到正式图标

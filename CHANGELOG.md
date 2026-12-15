@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.6] - 2026-12-15
+
+### Fixed
+- 托盘图标永远是手绘简笔画、正式图标从没被用上：`_load_icon` 只找仓库里不存在的 `assets/icon_active.png`/`icon_inactive.png`，每次都走手绘兜底，仓库的 `assets/icon.png` 无任何代码引用；且 CI 三平台 PyInstaller 没带 assets、Windows 没带 `--version-file`（本地打包脚本都有），Release 包里根本没有图标文件、exe 属性也没有版本信息。现回退加载 `icon.png`（未置顶时灰显以保留状态区分），CI 打包与本地脚本对齐；加打包回归断言。
+
 ## [1.2.5] - 2026-12-14
 
 ### Fixed

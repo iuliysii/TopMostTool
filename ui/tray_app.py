@@ -69,15 +69,25 @@ class TrayApp:
         on_change(self._on_language_changed)
     
     def _load_icon(self, active: bool) -> Image.Image:
+        # Prefer state-specific icons; fall back to the shipped icon.png
+        # (the repo has no icon_active/inactive.png, so without this the
+        # tray always showed the hand-drawn placeholder).
         filename = "icon_active.png" if active else "icon_inactive.png"
-        filepath = os.path.join(ROOT_DIR, "assets", filename)
-        
-        if os.path.exists(filepath):
+        for name in (filename, "icon.png"):
+            filepath = os.path.join(ROOT_DIR, "assets", name)
+            if not os.path.exists(filepath):
+                continue
             try:
-                return Image.open(filepath)
+                with Image.open(filepath) as img:
+                    icon = img.convert("RGBA").resize((64, 64))
+                if not active and name == "icon.png":
+                    # Grey + fade the shared icon so state stays visible.
+                    grey = icon.convert("L").convert("RGBA")
+                    grey.putalpha(icon.getchannel("A").point(lambda a: a * 3 // 5))
+                    icon = grey
+                return icon
             except Exception as e:
                 log.debug(f"图标加载失败: {filepath}, {e}")
-        
         return self._create_default_icon(active)
     
     def _create_default_icon(self, active: bool) -> Image.Image:
