@@ -156,8 +156,9 @@ def on_quit() -> None:
 
 
 def on_hotkey_change(new_hotkey: str) -> None:
-    """快捷键变化回调：监听更新成功才持久化，失败回滚配置并通知"""
+    """快捷键变化回调：监听更新成功才持久化，失败回滚并通知"""
     state = get_state()
+    old_hotkey = _hotkey_listener.hotkey if _hotkey_listener else None
     if _hotkey_listener:
         try:
             _hotkey_listener.update_hotkey(new_hotkey)
@@ -165,12 +166,29 @@ def on_hotkey_change(new_hotkey: str) -> None:
             log.error(f"更新快捷键失败 {new_hotkey!r}: {e}")
             # 配置文件可能已被设置子进程写成新键，回滚为监听器实际生效的旧键
             old = _hotkey_listener.hotkey
-            if old:
-                config_manager.update(hotkey=old)
+            rollback_failed = False
+            if old and not config_manager.update(hotkey=old):
+                rollback_failed = True
+                log.error(f"回滚快捷键配置失败，未能恢复为: {old.upper()}")
             if state.tray_ref:
-                state.tray_ref.notify(t('notifications.hotkey_failed'), new_hotkey.upper())
+                msg = t('settings.save_failed') if rollback_failed else new_hotkey.upper()
+                state.tray_ref.notify(t('notifications.hotkey_failed'), msg)
             return
-    config_manager.update(hotkey=new_hotkey)
+    if not config_manager.update(hotkey=new_hotkey):
+        log.error(f"快捷键配置保存失败: {new_hotkey.upper()}")
+        if (
+            _hotkey_listener
+            and isinstance(old_hotkey, str)
+            and old_hotkey
+            and old_hotkey.lower().strip() != new_hotkey.lower().strip()
+        ):
+            try:
+                _hotkey_listener.update_hotkey(old_hotkey)
+            except Exception as e:
+                log.error(f"保存失败后回滚快捷键监听失败 {old_hotkey!r}: {e}")
+        if state.tray_ref:
+            state.tray_ref.notify(t('settings.hotkey_section'), t('settings.save_failed'))
+        return
     log.info(f"快捷键已更新为: {new_hotkey.upper()}")
 
 

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.9] - 2026-12-16
+
+### Fixed
+- 设置与快捷键对话框打开超过 5 分钟被强制杀掉：`_show_settings`/`_show_hotkey_settings` 的 `subprocess.run` 原设 `timeout=300`，超时后子进程被杀、未保存改动丢失且父进程收不到结果导致监听器不热更新。现去掉超时限制，并增加 `_dialog_lock` 防止重复弹出对话框；加无超时与防重入回归测试。
+- 快捷键与语言配置落盘失败被静默吞掉：`main.py` 的 `on_hotkey_change`（含监听失败后的配置回滚分支）及 `ui/tray_app.py` 语言切换均未检查 `config_manager.update()` 返回值，路径不可写时日志仍报成功、重启后静默恢复旧配置。现检查落盘结果，失败时如实记错、通过托盘通知用户保存失败（`settings.save_failed`）并保持运行态与配置一致；加落盘失败回归测试。
+
 ## [1.2.6] - 2026-12-15
 
 ### Fixed

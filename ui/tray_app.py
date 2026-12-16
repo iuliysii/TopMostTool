@@ -50,6 +50,7 @@ class TrayApp:
         self.on_quit = on_quit
         self.on_hotkey_change = on_hotkey_change
         self._window_manager = None
+        self._dialog_lock = threading.Lock()
         
         self._menu_cache: Optional[list] = None
         self._menu_cache_time: float = 0
@@ -203,8 +204,11 @@ class TrayApp:
     def _create_language_callback(self, lang_code: str):
         def callback(icon, item):
             def task():
+                if not config_manager.update(language=lang_code):
+                    log.error(f"语言配置保存失败: {lang_code}")
+                    self.notify(t('language.current'), t('settings.save_failed'))
+                    return
                 set_language(lang_code)
-                config_manager.update(language=lang_code)
                 icon.update_menu()
             threading.Thread(target=task, daemon=True).start()
         return callback
@@ -259,6 +263,10 @@ class TrayApp:
         return [sys.executable, "-m", "ui.dialog_runner", mode, *args]
 
     def _show_settings(self, icon, item):
+        if not self._dialog_lock.acquire(blocking=False):
+            log.info("对话框已打开，忽略重复打开设置窗口")
+            return
+
         def task():
             try:
                 before_hotkey = config_manager.get().hotkey
@@ -266,7 +274,6 @@ class TrayApp:
                     self._dialog_command("settings"),
                     capture_output=True,
                     text=True,
-                    timeout=300,
                     cwd=ROOT_DIR,
                 )
                 if res.returncode != 0:
@@ -281,16 +288,26 @@ class TrayApp:
                 icon.update_menu()
             except Exception as e:
                 log.error(f"打开设置窗口失败: {e}")
-        threading.Thread(target=task, daemon=True).start()
+            finally:
+                self._dialog_lock.release()
+
+        try:
+            threading.Thread(target=task, daemon=True).start()
+        except Exception:
+            self._dialog_lock.release()
+            raise
     
     def _show_hotkey_settings(self, icon, item):
+        if not self._dialog_lock.acquire(blocking=False):
+            log.info("对话框已打开，忽略重复打开快捷键设置")
+            return
+
         def task():
             try:
                 res = subprocess.run(
                     self._dialog_command("hotkey", config_manager.get().hotkey),
                     capture_output=True,
                     text=True,
-                    timeout=300,
                     cwd=ROOT_DIR,
                 )
                 if res.returncode != 0:
@@ -303,7 +320,14 @@ class TrayApp:
                     icon.update_menu()
             except Exception as e:
                 log.error(f"打开快捷键设置失败: {e}")
-        threading.Thread(target=task, daemon=True).start()
+            finally:
+                self._dialog_lock.release()
+
+        try:
+            threading.Thread(target=task, daemon=True).start()
+        except Exception:
+            self._dialog_lock.release()
+            raise
     
     def _on_config_changed(self, config: config_manager.AppConfig) -> None:
         try:
