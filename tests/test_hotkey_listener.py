@@ -6,7 +6,6 @@ import sys
 import os
 import unittest
 from unittest.mock import Mock, patch, MagicMock
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -103,20 +102,41 @@ except Exception:
 class TestPynputHotkeyNames(unittest.TestCase):
     """校验通过的快捷键必须能被 pynput 监听器实际触发（键名对齐）。"""
 
+    class _SyncThread:
+        """同步执行回调的假线程，仅用于本测试类替换 threading.Thread。
+
+        macOS Python 3.12 + PyObjC 下反复起回调线程会在 GC 时 abort（CI 实测），
+        本组测试只验键名映射，回调改同步执行；生产代码线程逻辑不变。
+        """
+
+        def __init__(self, group=None, target=None, name=None, args=(), kwargs=None, daemon=None, **_extra):
+            self._target = target
+            self._args = args
+            self._kwargs = kwargs or {}
+            self.name = name
+            self.daemon = daemon
+
+        def start(self):
+            if self._target is not None:
+                self._target(*self._args, **self._kwargs)
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return False
+
     def _assert_fires(self, listener, hotkey, keys):
         fired = []
         listener._hotkey = hotkey
         listener._callback = lambda: fired.append(1)
         listener._pressed_keys.clear()
         listener._hotkey_active = False
-        for key in keys:
-            listener._on_press(key)
-        deadline = time.time() + 2
-        while not fired and time.time() < deadline:
-            time.sleep(0.01)
-        thread = getattr(listener, "_callback_thread", None)
-        if thread is not None:
-            thread.join(timeout=2)
+        # macOS Python 3.12 + PyObjC 下反复起回调线程会在 GC 时 abort（CI 实测），
+        # 本组测试只验键名映射，回调改同步执行；生产代码线程逻辑不变。
+        with patch("threading.Thread", self._SyncThread):
+            for key in keys:
+                listener._on_press(key)
         self.assertTrue(fired, f"{type(listener).__name__} {hotkey!r} 未触发")
 
     def test_linux_pageup_pagedown(self):
@@ -156,21 +176,14 @@ class TestPynputHotkeyNames(unittest.TestCase):
             fired = []
             listener._hotkey = "ctrl+space"
             listener._callback = lambda: fired.append(1)
-            listener._on_press(Key.ctrl)
-            listener._on_press(Key.space)
-            first_thread = getattr(listener, "_callback_thread", None)
-            listener._on_press(Key.space)  # auto-repeat，未松开
-            listener._on_release(Key.space)
-            listener._on_press(Key.space)  # Ctrl 还按着，再按应再触发
-            listener._on_release(Key.space)
-            listener._on_release(Key.ctrl)
-            deadline = time.time() + 2
-            while len(fired) < 2 and time.time() < deadline:
-                time.sleep(0.01)
-            for thread in (first_thread, getattr(listener, "_callback_thread", None)):
-                if thread is not None:
-                    thread.join(timeout=2)
-            time.sleep(0.1)
+            with patch("threading.Thread", self._SyncThread):
+                listener._on_press(Key.ctrl)
+                listener._on_press(Key.space)
+                listener._on_press(Key.space)  # auto-repeat，未松开
+                listener._on_release(Key.space)
+                listener._on_press(Key.space)  # Ctrl 还按着，再按应再触发
+                listener._on_release(Key.space)
+                listener._on_release(Key.ctrl)
             self.assertEqual(len(fired), 2, type(listener).__name__)
 
 
