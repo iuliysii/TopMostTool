@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.10] - 2026-12-17
+
+### Fixed
+- 无标题置顶窗口在托盘「已置顶窗口」子菜单中不可见：`platforms/windows/window_manager.py` 与 `platforms/macos/window_manager.py` 的 `get_topmost_windows()` 此前按标题非空过滤，导致空标题可见置顶窗口被丢弃。现移除两处标题过滤（保留可见性、工具窗、任务栏/桌面与自身进程等过滤），并在 `ui/tray_app.py` 对空/纯空白标题使用本地化兜底文案（`tray.untitled_window`，多无标题窗口附带 `#hwnd` 区分）；加窗口枚举与托盘子菜单回归测试。
+- 升级后旧配置中的 `version` 字段不刷新：`config/config_manager.py` 的 `AppConfig.from_dict()` 此前保留文件中的旧版本号并随 `save()` 写回，导致设置窗「关于」页长期显示旧版本。现读入时丢弃文件中的 `version`、始终采用当前版本，`to_dict()` 亦写出当前版本；加旧版本配置读入回归测试。
+
 ## [1.2.9] - 2026-12-16
 
 ### Fixed

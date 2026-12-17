@@ -5,6 +5,7 @@
     "hotkey_label": "Hotkey: {hotkey}",
     "topmost_windows": "Pinned Windows",
     "no_topmost_windows": "(No pinned windows)",
+    "untitled_window": "(Untitled window)",
     "unpin_all": "Unpin All",
     "settings": "Settings",
     "autostart": "Auto-start on boot",

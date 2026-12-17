@@ -387,5 +387,68 @@ class TestSettingsWindowHotkeyPersistence(unittest.TestCase):
         self.assertEqual(observed["after_preset"], "CTRL+F9")
 
 
+class TestConfigVersionRefresh(unittest.TestCase):
+    """旧配置里的 version 字段读入后必须刷新为当前版本，保存时写出当前版本。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.config_file = os.path.join(self.temp_dir, "config.json")
+        self.original_path = config_manager._config_path
+        config_manager._config_path = lambda: self.config_file
+        config_manager._config_cache = None
+
+    def tearDown(self):
+        config_manager._config_path = self.original_path
+        config_manager._config_cache = None
+        for name in os.listdir(self.temp_dir):
+            os.remove(os.path.join(self.temp_dir, name))
+        os.rmdir(self.temp_dir)
+
+    def test_from_dict_discards_old_version(self):
+        current_version = config_manager.AppConfig.version
+        cfg = config_manager.AppConfig.from_dict({
+            "hotkey": "ctrl+f9",
+            "autostart": True,
+            "notify_on_topmost": False,
+            "language": "en",
+            "version": "1.1.0",
+        })
+        self.assertEqual(cfg.version, current_version)
+        self.assertNotEqual(cfg.version, "1.1.0")
+        self.assertEqual(cfg.hotkey, "ctrl+f9")
+        self.assertTrue(cfg.autostart)
+        self.assertFalse(cfg.notify_on_topmost)
+        self.assertEqual(cfg.language, "en")
+        self.assertEqual(cfg.to_dict()["version"], current_version)
+
+    def test_load_and_save_refreshes_old_config_file_version(self):
+        current_version = config_manager.AppConfig.version
+        with open(self.config_file, "w", encoding="utf-8") as f:
+            json.dump({
+                "hotkey": "ctrl+f12",
+                "autostart": True,
+                "notify_on_topmost": False,
+                "language": "en",
+                "version": "1.2.0",
+            }, f)
+
+        cfg = config_manager.load()
+        self.assertEqual(cfg.version, current_version)
+        self.assertEqual(cfg.hotkey, "ctrl+f12")
+        self.assertTrue(cfg.autostart)
+        self.assertFalse(cfg.notify_on_topmost)
+        self.assertEqual(cfg.language, "en")
+
+        self.assertTrue(config_manager.save(cfg))
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            disk = json.load(f)
+        self.assertEqual(disk["version"], current_version)
+
+    def test_to_dict_always_writes_current_version(self):
+        current_version = config_manager.AppConfig.version
+        cfg = config_manager.AppConfig(version="1.0.0")
+        self.assertEqual(cfg.to_dict()["version"], current_version)
+
+
 if __name__ == "__main__":
     unittest.main()

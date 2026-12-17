@@ -100,7 +100,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.9"
+    version: str = "1.2.10"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
@@ -151,7 +151,9 @@ class AppConfig:
     
     def to_dict(self) -> dict:
         """转换为字典"""
-        return {k: v for k, v in asdict(self).items() if not k.startswith('_')}
+        data = {k: v for k, v in asdict(self).items() if not k.startswith('_')}
+        data["version"] = type(self).version
+        return data
     
     @classmethod
     def from_dict(cls, data: dict) -> 'AppConfig':
@@ -163,7 +165,8 @@ class AppConfig:
         # 仍包含 ClassVar 常量，直接用它过滤会把旧 config.json 里残留的
         # VALID_HOTKEYS/VALID_LANGUAGES 传进 __init__ 导致 TypeError，
         # 整个配置被静默丢回默认值。
-        valid_keys = set(inspect.signature(cls).parameters)
+        # 同时丢弃文件里的旧 version，升级后始终使用当前版本。
+        valid_keys = set(inspect.signature(cls).parameters) - {"version"}
         filtered = {k: v for k, v in data.items() if k in valid_keys}
         # 坏类型直接丢弃回默认值，避免 int/list 等污染后续逻辑崩溃
         defaults = cls()

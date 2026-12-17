@@ -5,6 +5,7 @@
     "hotkey_label": "快捷键: {hotkey}",
     "topmost_windows": "已置顶窗口",
     "no_topmost_windows": "（无置顶窗口）",
+    "untitled_window": "（无标题窗口）",
     "unpin_all": "取消全部置顶",
     "settings": "⚙️ 设置",
     "autostart": "开机自启",

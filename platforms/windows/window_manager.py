@@ -139,8 +139,6 @@ class WindowsWindowManager(WindowManager):
                 if not win32gui.IsWindowVisible(hwnd):
                     return
                 title = self._get_window_title(hwnd)
-                if not title:
-                    return
                 ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
                 if not (ex_style & WS_EX_TOPMOST):
                     return

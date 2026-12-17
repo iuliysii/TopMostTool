@@ -133,10 +133,7 @@ class MacOSWindowManager(WindowManager):
                     if pid in seen_pids:
                         continue
                     
-                    title = window.get('kCGWindowName', '') or window.get('kCGWindowOwnerName', '')
-                    
-                    if not title:
-                        continue
+                    title = window.get('kCGWindowName') or window.get('kCGWindowOwnerName') or ''
                     
                     seen_pids.add(pid)
                     result.append({

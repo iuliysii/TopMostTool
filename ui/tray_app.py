@@ -163,21 +163,33 @@ class TrayApp:
             yield item(t('tray.topmost_windows'), Menu(item(t('tray.no_topmost_windows'), lambda: None, enabled=False)))
             return
         
-        submenu_items = []
+        entries = []
         for w in topmost_windows:
             if isinstance(w, dict):
                 hwnd = w.get("hwnd")
-                title = w.get("title", "")
+                title = w.get("title") or ""
             else:
                 try:
                     hwnd, title = w
                 except Exception:
                     continue
+                title = title or ""
             
             if not hwnd:
                 continue
-            
-            display_title = title[:30] + ('...' if len(title) > 30 else '')
+            entries.append((hwnd, title))
+        
+        untitled_count = sum(1 for _, title in entries if not title.strip())
+        untitled_label = t('tray.untitled_window') if untitled_count else ""
+        
+        submenu_items = []
+        for hwnd, title in entries:
+            if title.strip():
+                display_title = title[:30] + ('...' if len(title) > 30 else '')
+            elif untitled_count > 1:
+                display_title = f"{untitled_label} #{hwnd}"
+            else:
+                display_title = untitled_label
             submenu_items.append(
                 item(f'📌 {display_title}', self._create_unpin_callback(hwnd))
             )
