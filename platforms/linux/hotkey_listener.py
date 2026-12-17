@@ -37,6 +37,7 @@ class LinuxHotkeyListener(HotkeyListener):
         self._hotkey: Optional[str] = None
         self._callback: Optional[Callable] = None
         self._listener: Optional[keyboard.Listener] = None
+        self._callback_thread: Optional[threading.Thread] = None
         self._pressed_keys: Set = set()
         self._hotkey_active = False
         self._lock = threading.Lock()
@@ -154,11 +155,13 @@ class LinuxHotkeyListener(HotkeyListener):
                 self._hotkey_active = True
                 triggered = True
         if triggered:
-            threading.Thread(
+            thread = threading.Thread(
                 target=self._safe_callback,
                 name="HotkeyCallbackThread",
                 daemon=True,
-            ).start()
+            )
+            self._callback_thread = thread
+            thread.start()
     
     def _on_release(self, key) -> None:
         """按键释放事件"""

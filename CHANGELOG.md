@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.11] - 2026-12-17
+
+### Fixed
+- 修复 macOS Python 3.12 CI 中回调线程 teardown 与 GC 交错导致进程 abort 的问题：`platforms/macos/hotkey_listener.py` 与 `platforms/linux/hotkey_listener.py` 在触发回调启动 daemon 线程后此前未保留引用，且 `tests/test_hotkey_listener.py` 仅等待回调执行即继续，未退出的回调线程 teardown 与 GC 交错触发 Fatal Python error。现两平台监听器通过 `self._callback_thread` 保留回调线程强引用（新触发时替换、不阻塞监听回调），测试在等待触发后带超时 `join` 回调线程以确保退出完毕。
+
 ## [1.2.10] - 2026-12-17
 
 ### Fixed

@@ -114,6 +114,9 @@ class TestPynputHotkeyNames(unittest.TestCase):
         deadline = time.time() + 2
         while not fired and time.time() < deadline:
             time.sleep(0.01)
+        thread = getattr(listener, "_callback_thread", None)
+        if thread is not None:
+            thread.join(timeout=2)
         self.assertTrue(fired, f"{type(listener).__name__} {hotkey!r} 未触发")
 
     def test_linux_pageup_pagedown(self):
@@ -155,6 +158,7 @@ class TestPynputHotkeyNames(unittest.TestCase):
             listener._callback = lambda: fired.append(1)
             listener._on_press(Key.ctrl)
             listener._on_press(Key.space)
+            first_thread = getattr(listener, "_callback_thread", None)
             listener._on_press(Key.space)  # auto-repeat，未松开
             listener._on_release(Key.space)
             listener._on_press(Key.space)  # Ctrl 还按着，再按应再触发
@@ -163,6 +167,9 @@ class TestPynputHotkeyNames(unittest.TestCase):
             deadline = time.time() + 2
             while len(fired) < 2 and time.time() < deadline:
                 time.sleep(0.01)
+            for thread in (first_thread, getattr(listener, "_callback_thread", None)):
+                if thread is not None:
+                    thread.join(timeout=2)
             time.sleep(0.1)
             self.assertEqual(len(fired), 2, type(listener).__name__)
 
