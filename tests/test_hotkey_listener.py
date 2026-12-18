@@ -2,8 +2,11 @@
 test_hotkey_listener.py  —  快捷键监听器测试
 """
 
+import contextlib
+import importlib
 import sys
 import os
+import types
 import unittest
 from unittest.mock import Mock, patch, MagicMock
 
@@ -227,6 +230,78 @@ class TestHotkeyDialogRecording(unittest.TestCase):
         self.assertEqual(_recorded_key_name('Super_R'), 'super')
         self.assertIsNone(_recorded_key_name('Caps_Lock'))
         self.assertIsNone(_recorded_key_name('minus'))
+
+
+@contextlib.contextmanager
+def _load_module_with_stubs(module_name: str, stubs: dict):
+    """临时注入依赖 stub 并重新加载目标模块，退出时完整还原 sys.modules。"""
+    saved_modules = {name: sys.modules.get(name) for name in (*stubs.keys(), module_name)}
+    parent_name, attr_name = module_name.rsplit(".", 1)
+    parent_mod = sys.modules.get(parent_name)
+    had_parent_attr = parent_mod is not None and hasattr(parent_mod, attr_name)
+    saved_parent_attr = getattr(parent_mod, attr_name, None) if had_parent_attr else None
+
+    sys.modules.pop(module_name, None)
+    if parent_mod is not None and hasattr(parent_mod, attr_name):
+        delattr(parent_mod, attr_name)
+    for name, mod in stubs.items():
+        sys.modules[name] = mod
+
+    try:
+        yield importlib.import_module(module_name)
+    finally:
+        for name, orig in saved_modules.items():
+            if orig is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = orig
+        parent_after = sys.modules.get(parent_name)
+        if parent_after is not None:
+            if had_parent_attr:
+                setattr(parent_after, attr_name, saved_parent_attr)
+            elif hasattr(parent_after, attr_name):
+                delattr(parent_after, attr_name)
+
+
+class TestWindowsHotkeyNormalization(unittest.TestCase):
+    """Windows 快捷键归一（super/meta -> win）跨平台回归测试。"""
+
+    def _make_keyboard_stub(self):
+        kb = types.ModuleType("keyboard")
+        kb.add_hotkey = Mock(side_effect=lambda *args, **kwargs: object())
+        kb.remove_hotkey = Mock()
+        return kb
+
+    def test_normalize_hotkey(self):
+        """super/meta 映射为 win，其余键不变，去空格与转小写。"""
+        kb_stub = self._make_keyboard_stub()
+        with _load_module_with_stubs("platforms.windows.hotkey_listener", {"keyboard": kb_stub}) as mod:
+            normalize = mod._normalize_hotkey
+            self.assertEqual(normalize("super+t"), "win+t")
+            self.assertEqual(normalize("meta+t"), "win+t")
+            self.assertEqual(normalize("ctrl+space"), "ctrl+space")
+            self.assertEqual(normalize("  Super + T  "), "win+t")
+            self.assertEqual(normalize("  META + Shift + F9 "), "win+shift+f9")
+            self.assertEqual(normalize(" CTRL + Space "), "ctrl+space")
+
+    def test_start_super_hotkey_registers_win_hotkey(self):
+        """stub keyboard 后 start('super+t') 必须向 add_hotkey 传入 'win+t'。"""
+        kb_stub = self._make_keyboard_stub()
+        with _load_module_with_stubs("platforms.windows.hotkey_listener", {"keyboard": kb_stub}) as mod:
+            listener = mod.WindowsHotkeyListener()
+            listener.start("super+t", Mock())
+
+            kb_stub.add_hotkey.assert_called_once()
+            self.assertEqual(kb_stub.add_hotkey.call_args[0][0], "win+t")
+            self.assertEqual(listener.hotkey, "win+t")
+
+            listener.update_hotkey("Meta + K")
+            self.assertEqual(kb_stub.add_hotkey.call_count, 2)
+            self.assertEqual(kb_stub.add_hotkey.call_args[0][0], "win+k")
+            self.assertEqual(listener.hotkey, "win+k")
+
+            listener.stop()
+            self.assertGreaterEqual(kb_stub.remove_hotkey.call_count, 1)
 
 
 if __name__ == "__main__":

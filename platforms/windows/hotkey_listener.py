@@ -20,6 +20,23 @@ except ImportError as e:
 
 log = logging.getLogger(__name__)
 
+_KEY_ALIASES = {
+    "super": "win",
+    "meta": "win",
+}
+
+
+def _normalize_hotkey(hotkey: str) -> str:
+    """将跨平台快捷键字符串归一为 keyboard 库在 Windows 上可识别的格式。
+
+    逐段按 '+' 拆分、去首尾空白并转小写，仅将 super / meta 映射为 win，其余段原样保留。
+    """
+    parts = [
+        _KEY_ALIASES.get(part, part)
+        for part in (segment.strip().lower() for segment in hotkey.split("+"))
+    ]
+    return "+".join(parts)
+
 
 class WindowsHotkeyListener(HotkeyListener):
     """Windows 快捷键监听器实现"""
@@ -43,7 +60,7 @@ class WindowsHotkeyListener(HotkeyListener):
                 log.warning("HotkeyListener 已在运行，请先调用 stop()")
                 return
 
-            self._hotkey = hotkey.lower().strip()
+            self._hotkey = _normalize_hotkey(hotkey)
             self._callback = callback
             self._stop_event.clear()
             try:
@@ -66,7 +83,7 @@ class WindowsHotkeyListener(HotkeyListener):
     
     def update_hotkey(self, new_hotkey: str) -> None:
         """热更新快捷键。先注册新键、成功后才注销旧键；失败回滚并抛错。"""
-        new_hotkey = new_hotkey.lower().strip()
+        new_hotkey = _normalize_hotkey(new_hotkey)
         with self._lock:
             old = self._hotkey
             old_hook = self._hook

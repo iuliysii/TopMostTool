@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.12] - 2026-12-18
+
+### Fixed
+- 修复 Windows 上注册 `super`/`meta` 快捷键直接抛 `ValueError` 的问题：配置校验与 Linux/macOS 监听器均支持 `super`/`meta`，但 `platforms/windows/hotkey_listener.py` 此前将快捷键原样传给 `keyboard.add_hotkey`，而 `keyboard` 库在 Windows 上不识别 `super`/`meta`。现新增纯函数 `_normalize_hotkey` 在 `start()` 与 `update_hotkey()` 中逐段去空白、转小写并将 `super`/`meta` 归一为 `win`（保持 `update_hotkey` 新旧比较与失败回滚语义不变），并补充跨平台 stub 回归测试。
+
 ## [1.2.11] - 2026-12-17
 
 ### Fixed
