@@ -19,6 +19,8 @@
     "permission_denied": "Permission denied",
     "run_as_admin": "Please run as administrator",
     "pin_failed": "Pin failed",
+    "unpin_failed": "Unpin failed",
+    "unpin_failed_count": "{count} window(s) failed to unpin",
     "unsupported": "Pinning unsupported",
     "unsupported_macos": "macOS public APIs cannot pin other apps windows",
     "hotkey_failed": "Hotkey update failed, previous hotkey kept"

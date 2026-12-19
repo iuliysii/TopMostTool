@@ -61,7 +61,7 @@ def _toggle_foreground() -> None:
     except PermissionError:
         log.warning(f"权限不足，无法操作窗口: {title!r}")
         if state.tray_ref:
-            state.tray_ref.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'))
+            state.tray_ref.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'), force=True)
         return
     except Exception as e:
         log.error(f"toggle_topmost 意外异常 hwnd={hwnd}: {e}")
@@ -72,9 +72,9 @@ def _toggle_foreground() -> None:
         log.warning(f"置顶操作失败: {title!r}")
         if state.tray_ref:
             if not getattr(_window_manager, "supports_topmost", True):
-                state.tray_ref.notify(t('notifications.unsupported'), t('notifications.unsupported_macos'))
+                state.tray_ref.notify(t('notifications.unsupported'), t('notifications.unsupported_macos'), force=True)
             else:
-                state.tray_ref.notify(t('notifications.pin_failed'), (title[:28] + '…') if len(title) > 28 else title)
+                state.tray_ref.notify(t('notifications.pin_failed'), (title[:28] + '…') if len(title) > 28 else title, force=True)
         return
 
     short_title = (title[:28] + "…") if len(title) > 28 else title
@@ -106,10 +106,12 @@ def on_unpin_window(hwnd: int) -> None:
                 state.tray_ref.notify(t('notifications.unpinned'), '')
         else:
             log.warning(f"on_unpin_window: set_topmost 返回失败 (hwnd={hwnd})")
+            if state.tray_ref:
+                state.tray_ref.notify(t('notifications.unpin_failed'), '', force=True)
     except PermissionError as e:
         log.warning(f"on_unpin_window: 权限不足无法取消置顶 (hwnd={hwnd}): {e}")
         if state.tray_ref:
-            state.tray_ref.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'))
+            state.tray_ref.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'), force=True)
     except Exception as e:
         log.error(f"on_unpin_window 失败 (hwnd={hwnd}): {e}")
 
@@ -124,20 +126,31 @@ def on_clear_all() -> None:
         return
     
     count = 0
+    failed = 0
     for hwnd in hwnds:
         try:
             if _window_manager.set_topmost(hwnd, False):
                 state.remove_hwnd(hwnd)
                 count += 1
             else:
+                failed += 1
                 log.warning(f"on_clear_all: 取消置顶失败 (hwnd={hwnd})")
         except PermissionError as e:
+            failed += 1
             log.warning(f"on_clear_all: 权限不足无法取消置顶 (hwnd={hwnd}): {e}")
     
     if count > 0:
+        log.info(t('log.clear_all', count=count))
+    if failed > 0:
+        if state.tray_ref:
+            state.tray_ref.notify(
+                t('notifications.unpin_failed'),
+                t('notifications.unpin_failed_count', count=failed),
+                force=True,
+            )
+    elif count > 0:
         if state.tray_ref:
             state.tray_ref.notify(t('notifications.all_unpinned'), t('notifications.windows_restored'))
-        log.info(t('log.clear_all', count=count))
 
 
 def on_quit() -> None:
@@ -172,7 +185,7 @@ def on_hotkey_change(new_hotkey: str) -> None:
                 log.error(f"回滚快捷键配置失败，未能恢复为: {old.upper()}")
             if state.tray_ref:
                 msg = t('settings.save_failed') if rollback_failed else new_hotkey.upper()
-                state.tray_ref.notify(t('notifications.hotkey_failed'), msg)
+                state.tray_ref.notify(t('notifications.hotkey_failed'), msg, force=True)
             return
     if not config_manager.update(hotkey=new_hotkey):
         log.error(f"快捷键配置保存失败: {new_hotkey.upper()}")
@@ -187,7 +200,7 @@ def on_hotkey_change(new_hotkey: str) -> None:
             except Exception as e:
                 log.error(f"保存失败后回滚快捷键监听失败 {old_hotkey!r}: {e}")
         if state.tray_ref:
-            state.tray_ref.notify(t('settings.hotkey_section'), t('settings.save_failed'))
+            state.tray_ref.notify(t('settings.hotkey_section'), t('settings.save_failed'), force=True)
         return
     log.info(f"快捷键已更新为: {new_hotkey.upper()}")
 

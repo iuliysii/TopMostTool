@@ -254,7 +254,7 @@ class TestConfigSaveFailureFeedback(unittest.TestCase):
         self.assertEqual(listener.hotkey, "ctrl+space")
         self.assertEqual(listener.calls, ["ctrl+f9", "ctrl+space"])
         tray.notify.assert_called_once_with(
-            i18n.t("settings.hotkey_section"), i18n.t("settings.save_failed")
+            i18n.t("settings.hotkey_section"), i18n.t("settings.save_failed"), force=True
         )
         joined = "\n".join(logs.output)
         self.assertIn("保存失败", joined)
@@ -294,7 +294,7 @@ class TestConfigSaveFailureFeedback(unittest.TestCase):
 
         self.assertEqual(listener.hotkey, "ctrl+space")
         tray.notify.assert_called_once_with(
-            i18n.t("notifications.hotkey_failed"), i18n.t("settings.save_failed")
+            i18n.t("notifications.hotkey_failed"), i18n.t("settings.save_failed"), force=True
         )
         joined = "\n".join(logs.output)
         self.assertIn("更新快捷键失败", joined)
@@ -316,7 +316,9 @@ class TestConfigSaveFailureFeedback(unittest.TestCase):
         self.assertEqual(config_manager.get().hotkey, "ctrl+space")
         with open(self.config_file, "r", encoding="utf-8") as f:
             self.assertEqual(json.load(f)["hotkey"], "ctrl+space")
-        tray.notify.assert_called_once_with(i18n.t("notifications.hotkey_failed"), "CTRL+F9")
+        tray.notify.assert_called_once_with(
+            i18n.t("notifications.hotkey_failed"), "CTRL+F9", force=True
+        )
 
     def test_language_switch_save_failure_notifies_logs_and_keeps_language(self):
         config_manager._config_path = lambda: self.unwritable_file
@@ -327,8 +329,8 @@ class TestConfigSaveFailureFeedback(unittest.TestCase):
         notified = threading.Event()
         notify_calls = []
 
-        def record_notify(title, msg):
-            notify_calls.append((title, msg))
+        def record_notify(title, msg, force=False):
+            notify_calls.append((title, msg, force))
             notified.set()
 
         tray.notify = record_notify
@@ -341,7 +343,7 @@ class TestConfigSaveFailureFeedback(unittest.TestCase):
         self.assertEqual(i18n.get_language(), "zh_CN")
         self.assertEqual(config_manager.get().language, "zh_CN")
         self.assertEqual(
-            notify_calls, [(i18n.t("language.current"), i18n.t("settings.save_failed"))]
+            notify_calls, [(i18n.t("language.current"), i18n.t("settings.save_failed"), True)]
         )
         self.assertIn("语言配置保存失败", "\n".join(logs.output))
 

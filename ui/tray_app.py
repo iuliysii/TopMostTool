@@ -218,7 +218,7 @@ class TrayApp:
             def task():
                 if not config_manager.update(language=lang_code):
                     log.error(f"语言配置保存失败: {lang_code}")
-                    self.notify(t('language.current'), t('settings.save_failed'))
+                    self.notify(t('language.current'), t('settings.save_failed'), force=True)
                     return
                 set_language(lang_code)
                 icon.update_menu()
@@ -262,7 +262,7 @@ class TrayApp:
                 config_manager.set_autostart(not current)
                 icon.update_menu()
             except PermissionError:
-                self.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'))
+                self.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'), force=True)
             except Exception as e:
                 log.error(f"切换自启失败: {e}")
         threading.Thread(target=task, daemon=True).start()
@@ -357,10 +357,11 @@ class TrayApp:
     def run(self) -> None:
         self.icon.run()
     
-    def notify(self, title: str, msg: str) -> None:
-        config = config_manager.get()
-        if not config.notify_on_topmost:
-            return
+    def notify(self, title: str, msg: str, force: bool = False) -> None:
+        if not force:
+            config = config_manager.get()
+            if not config.notify_on_topmost:
+                return
         
         if self.icon.HAS_NOTIFICATION:
             self.icon.notify(msg, title)

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.13] - 2026-12-19
+
+### Fixed
+- 修复取消置顶失败零反馈、批量取消部分失败误报全部成功的问题：`main.py` 的 `on_unpin_window` 在 `set_topmost(..., False)` 返回 `False` 时补发失败通知（`notifications.unpin_failed`）并保留 `managed` 记录；`on_clear_all` 统计失败数量（含 `False` 与 `PermissionError`），有失败时发失败通知（`notifications.unpin_failed` / `notifications.unpin_failed_count`）而不再误报 `all_unpinned`，全成功时保持原 `all_unpinned` 通知。
+- 修复关闭「置顶时显示气泡通知」（`notify_on_topmost=False`）时把错误类通知一并吞掉的问题：`ui/tray_app.py` 的 `TrayApp.notify` 新增 `force=False` 参数，`force=True` 时不受 `notify_on_topmost` 开关拦截；`main.py` 与 `ui/tray_app.py` 所有错误类通知调用点（权限不足、macOS 不支持、置顶/取消置顶失败、快捷键更新失败、配置保存失败）均传 `force=True`，成功类通知（`pinned`、`unpinned`、`all_unpinned`）保持受开关控制。补充取消置顶失败反馈与通知开关回归测试。
+
 ## [1.2.12] - 2026-12-18
 
 ### Fixed
