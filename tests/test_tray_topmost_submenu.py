@@ -41,7 +41,7 @@ class TestTrayTopmostSubmenuLabels(unittest.TestCase):
         i18n.init("zh_CN")
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
-    def _make_tray(self, topmost_windows, managed_hwnds):
+    def _make_tray(self, topmost_windows, managed_hwnds, is_topmost=True):
         from ui.tray_app import TrayApp
 
         fake_icon = Mock()
@@ -52,6 +52,10 @@ class TestTrayTopmostSubmenuLabels(unittest.TestCase):
 
         fake_wm = Mock()
         fake_wm.is_window_valid.return_value = True
+        if isinstance(is_topmost, BaseException) or callable(is_topmost):
+            fake_wm.is_topmost.side_effect = is_topmost
+        else:
+            fake_wm.is_topmost.return_value = is_topmost
         fake_wm.get_topmost_windows.return_value = topmost_windows
         tray._window_manager = fake_wm
 
@@ -129,6 +133,55 @@ class TestTrayTopmostSubmenuLabels(unittest.TestCase):
                 ],
                 lang,
             )
+
+    def test_managed_window_missing_from_enumeration_kept_when_still_topmost(self):
+        i18n.init("zh_CN")
+        tray = self._make_tray(
+            topmost_windows=[],
+            managed_hwnds=[101],
+            is_topmost=True,
+        )
+        self.assertEqual(
+            self._submenu_labels(tray),
+            ["📌 （无标题窗口）"],
+        )
+        state = get_state()
+        self.assertEqual(state.managed_hwnds, {101})
+        self.assertTrue(state.has_topmost())
+
+    def test_managed_window_removed_when_externally_unpinned(self):
+        i18n.init("zh_CN")
+        tray = self._make_tray(
+            topmost_windows=[],
+            managed_hwnds=[101],
+            is_topmost=False,
+        )
+        state = get_state()
+        state_changed_cb = Mock()
+        state.on_state_changed = state_changed_cb
+
+        self.assertEqual(
+            self._submenu_labels(tray),
+            [i18n.t("tray.no_topmost_windows")],
+        )
+        self.assertEqual(state.managed_hwnds, set())
+        self.assertFalse(state.has_topmost())
+        state_changed_cb.assert_called_with(False)
+
+    def test_managed_window_kept_and_listed_when_is_topmost_raises(self):
+        i18n.init("zh_CN")
+        tray = self._make_tray(
+            topmost_windows=[],
+            managed_hwnds=[101],
+            is_topmost=RuntimeError("query failed"),
+        )
+        self.assertEqual(
+            self._submenu_labels(tray),
+            ["📌 （无标题窗口）"],
+        )
+        state = get_state()
+        self.assertEqual(state.managed_hwnds, {101})
+        self.assertTrue(state.has_topmost())
 
 
 if __name__ == "__main__":

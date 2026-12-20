@@ -144,40 +144,55 @@ class TrayApp:
         from platforms import get_window_manager
         from core.app_state import get_state
 
+        entries = []
         try:
             if self._window_manager is None:
                 self._window_manager = get_window_manager()
             # 只列本工具自己置顶的窗口，不碰其他软件的置顶窗口；
-            # 顺手清理已失效/被复用的句柄
+            # 顺手清理已失效/被复用的句柄，并核对受管窗口当前是否仍处于置顶状态
             state = get_state()
             state.prune(self._window_manager.is_window_valid)
-            managed = state.managed_hwnds
-            topmost_windows = [
-                w for w in self._window_manager.get_topmost_windows()
-                if (w.get("hwnd") if isinstance(w, dict) else w[0]) in managed
-            ]
+
+            remaining_hwnds = []
+            for hwnd in state.get_hwnds():
+                if not hwnd:
+                    continue
+                try:
+                    still_topmost = self._window_manager.is_topmost(hwnd)
+                except Exception as e:
+                    log.debug(f"核对窗口置顶状态失败，保留记录 hwnd={hwnd}: {e}")
+                    remaining_hwnds.append(hwnd)
+                    continue
+                if still_topmost is False:
+                    state.remove_hwnd(hwnd)
+                else:
+                    remaining_hwnds.append(hwnd)
+
+            titles_by_hwnd = {}
+            if remaining_hwnds:
+                try:
+                    for w in self._window_manager.get_topmost_windows():
+                        if isinstance(w, dict):
+                            hwnd = w.get("hwnd")
+                            title = w.get("title") or ""
+                        else:
+                            try:
+                                hwnd, title = w
+                            except Exception:
+                                continue
+                            title = title or ""
+                        if hwnd and (hwnd not in titles_by_hwnd or not titles_by_hwnd[hwnd].strip()):
+                            titles_by_hwnd[hwnd] = title
+                except Exception as e:
+                    log.debug(f"枚举置顶窗口失败，回退使用受管记录: {e}")
+
+            entries = [(hwnd, titles_by_hwnd.get(hwnd, "")) for hwnd in remaining_hwnds]
         except Exception:
-            topmost_windows = []
+            entries = []
         
-        if not topmost_windows:
+        if not entries:
             yield item(t('tray.topmost_windows'), Menu(item(t('tray.no_topmost_windows'), lambda: None, enabled=False)))
             return
-        
-        entries = []
-        for w in topmost_windows:
-            if isinstance(w, dict):
-                hwnd = w.get("hwnd")
-                title = w.get("title") or ""
-            else:
-                try:
-                    hwnd, title = w
-                except Exception:
-                    continue
-                title = title or ""
-            
-            if not hwnd:
-                continue
-            entries.append((hwnd, title))
         
         untitled_count = sum(1 for _, title in entries if not title.strip())
         untitled_label = t('tray.untitled_window') if untitled_count else ""

@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.14] - 2026-12-20
+
+### Fixed
+- 修复托盘「已置顶窗口」子菜单与 `managed` 受管状态不一致的问题：`ui/tray_app.py` 的 `_generate_topmost_submenu` 在 `prune` 之后新增对每个受管 `hwnd` 的 `is_topmost` 对账，明确返回 `False` 时从 `state` 移除并触发托盘图标状态更新，查询抛异常时保留记录不误删；子菜单改为以对账后剩余的受管窗口为准构建（优先取枚举结果标题，枚举缺失时走现有无标题兜底文案，未受管窗口仍不进菜单），避免被平台枚举过滤的受管窗口无法单独取消置顶或外部取消置顶后状态残留。补充托盘子菜单对账回归测试。
+
 ## [1.2.13] - 2026-12-19
 
 ### Fixed
