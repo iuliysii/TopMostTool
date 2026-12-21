@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.15] - 2026-12-21
+
+### Fixed
+- 修复取消置顶与退出清理路径未校验句柄有效性及缺少异常隔离的问题：`main.py` 的 `on_clear_all` 开头先用 `window_manager.is_window_valid` 执行 `state.prune`，失效或已被复用的句柄仅移除记录不调用 `set_topmost`，循环内改为逐窗口捕获 `Exception` 计数并继续清理其余窗口、沿用既有 `unpin_failed` / `unpin_failed_count` 失败通知语义；`on_unpin_window` 动作前先按受管 `(hwnd, pid)` 做单句柄有效性校验（失效仅删记录不操作，校验抛异常时保守处理、既不误删也不误操作）。
+- 修复退出清理顺序与托盘停止兜底问题：`main.py` 的 `on_quit` 改为先停 `_hotkey_listener` 再执行 `on_clear_all` 与 `_window_manager.close()`（并逐段异常隔离），避免清理期间新触发快捷键产生孤儿置顶窗口；`ui/tray_app.py` 的 `_on_quit_click` 使用 `try/except/finally` 确保即使退出回调抛异常仍会调用 `icon.stop()`。补充取消置顶与退出清理安全性回归测试。
+
 ## [1.2.14] - 2026-12-20
 
 ### Fixed

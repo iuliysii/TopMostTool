@@ -265,9 +265,13 @@ class TrayApp:
     
     def _on_quit_click(self, icon, item):
         def task():
-            if self.on_quit:
-                self.on_quit()
-            icon.stop()
+            try:
+                if self.on_quit:
+                    self.on_quit()
+            except Exception as e:
+                log.error(f"退出清理回调异常: {e}")
+            finally:
+                icon.stop()
         threading.Thread(target=task, daemon=True).start()
     
     def _toggle_autostart(self, icon, item):

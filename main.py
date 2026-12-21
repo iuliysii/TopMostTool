@@ -94,8 +94,23 @@ def _toggle_foreground() -> None:
 def on_unpin_window(hwnd: int) -> None:
     """取消单个窗口置顶（由托盘菜单调用，只动自己置顶的窗口）"""
     state = get_state()
-    if not state.is_managed(hwnd):
+    managed = state.managed
+    if hwnd not in managed:
         log.warning(f"on_unpin_window: hwnd={hwnd} 不是本工具置顶的窗口，拒绝操作")
+        return
+    pid = managed[hwnd]
+    try:
+        valid = _window_manager.is_window_valid(hwnd, pid)
+    except Exception as e:
+        log.warning(
+            f"on_unpin_window: 校验窗口有效性异常，跳过操作并保留记录 (hwnd={hwnd}, pid={pid}): {e}"
+        )
+        return
+    if not valid:
+        state.remove_hwnd(hwnd)
+        log.warning(
+            f"on_unpin_window: 窗口已失效或句柄已被复用，仅移除记录不操作 (hwnd={hwnd}, pid={pid})"
+        )
         return
     try:
         success = _window_manager.set_topmost(hwnd, False)
@@ -119,6 +134,10 @@ def on_unpin_window(hwnd: int) -> None:
 def on_clear_all() -> None:
     """取消全部置顶窗口"""
     state = get_state()
+    if _window_manager is not None:
+        removed = state.prune(_window_manager.is_window_valid)
+        if removed:
+            log.info(f"on_clear_all: 已移除失效窗口句柄 {removed}")
     hwnds = state.get_hwnds()
     
     if not hwnds:
@@ -138,6 +157,9 @@ def on_clear_all() -> None:
         except PermissionError as e:
             failed += 1
             log.warning(f"on_clear_all: 权限不足无法取消置顶 (hwnd={hwnd}): {e}")
+        except Exception as e:
+            failed += 1
+            log.error(f"on_clear_all: 取消置顶异常 (hwnd={hwnd}): {e}")
     
     if count > 0:
         log.info(t('log.clear_all', count=count))
@@ -160,11 +182,20 @@ def on_quit() -> None:
         return
     _quit_done = True
     log.info(t('log.exiting'))
-    on_clear_all()
     if _hotkey_listener:
-        _hotkey_listener.stop()
+        try:
+            _hotkey_listener.stop()
+        except Exception as e:
+            log.error(f"停止快捷键监听失败: {e}")
+    try:
+        on_clear_all()
+    except Exception as e:
+        log.error(f"退出清理置顶窗口失败: {e}")
     if _window_manager and hasattr(_window_manager, 'close'):
-        _window_manager.close()
+        try:
+            _window_manager.close()
+        except Exception as e:
+            log.error(f"关闭窗口管理器失败: {e}")
     log.info(t('log.cleanup_done'))
 
 
