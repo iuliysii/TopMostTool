@@ -276,5 +276,177 @@ class TestGetTopmostWindowsUntitledStubbed(unittest.TestCase):
         )
 
 
+class TestWindowsGetForegroundWindowFilterStubbed(unittest.TestCase):
+    """使用 stub 跨平台验证 Windows get_foreground_window 的排除过滤与异常保守放行语义。"""
+
+    WS_EX_TOPMOST = 0x0008
+    WS_EX_TOOLWINDOW = 0x00000080
+    WS_EX_APPWINDOW = 0x00040000
+    GWL_EXSTYLE = -20
+
+    def _run_foreground(
+        self,
+        *,
+        hwnd: int,
+        title: str = "",
+        ex_style: int = 0,
+        pid: int | None = None,
+        cls: str = "NormalApp",
+        class_error: Exception | None = None,
+        pid_error: Exception | None = None,
+        style_error: Exception | None = None,
+    ):
+        other_pid = os.getpid() + 1000 if pid is None else pid
+
+        win32con = types.ModuleType("win32con")
+        win32con.SWP_NOMOVE = 0x0002
+        win32con.SWP_NOSIZE = 0x0001
+        win32con.SWP_NOACTIVATE = 0x0010
+        win32con.WS_EX_TOPMOST = self.WS_EX_TOPMOST
+        win32con.GWL_EXSTYLE = self.GWL_EXSTYLE
+        win32con.WS_EX_TOOLWINDOW = self.WS_EX_TOOLWINDOW
+        win32con.WS_EX_APPWINDOW = self.WS_EX_APPWINDOW
+
+        win32gui = types.ModuleType("win32gui")
+        win32gui.GetForegroundWindow = lambda: hwnd
+        win32gui.GetWindowText = lambda _h: title
+
+        def fake_get_window_long(_h, idx):
+            if style_error is not None:
+                raise style_error
+            return ex_style if idx == self.GWL_EXSTYLE else 0
+
+        def fake_get_class_name(_h):
+            if class_error is not None:
+                raise class_error
+            return cls
+
+        win32gui.GetWindowLong = fake_get_window_long
+        win32gui.GetClassName = fake_get_class_name
+
+        win32process = types.ModuleType("win32process")
+
+        def fake_get_pid(_h):
+            if pid_error is not None:
+                raise pid_error
+            return (1, other_pid)
+
+        win32process.GetWindowThreadProcessId = fake_get_pid
+
+        stubs = {
+            "win32con": win32con,
+            "win32gui": win32gui,
+            "win32process": win32process,
+        }
+        with _load_module_with_stubs("platforms.windows.window_manager", stubs) as mod:
+            wm = mod.WindowsWindowManager()
+            return wm.get_foreground_window()
+
+    def test_excludes_system_self_and_pure_tool_windows(self):
+        cases = [
+            (
+                "taskbar",
+                {
+                    "hwnd": 301,
+                    "title": "",
+                    "ex_style": self.WS_EX_TOPMOST,
+                    "cls": "Shell_TrayWnd",
+                },
+                "Shell_TrayWnd",
+            ),
+            (
+                "progman",
+                {"hwnd": 302, "title": "Program Manager", "ex_style": 0, "cls": "Progman"},
+                "Progman",
+            ),
+            (
+                "workerw",
+                {"hwnd": 303, "title": "", "ex_style": 0, "cls": "WorkerW"},
+                "WorkerW",
+            ),
+            (
+                "self_process",
+                {"hwnd": 304, "title": "TopMost Tool", "ex_style": 0, "pid": os.getpid(), "cls": "TkTopLevel"},
+                "本进程窗口",
+            ),
+            (
+                "pure_tool_window",
+                {"hwnd": 305, "title": "FloatingTool", "ex_style": self.WS_EX_TOOLWINDOW, "cls": "ToolOnly"},
+                "WS_EX_TOOLWINDOW",
+            ),
+        ]
+
+        for name, kwargs, expected_reason in cases:
+            with self.subTest(case=name):
+                with self.assertLogs("platforms.windows.window_manager", level="WARNING") as cm:
+                    result = self._run_foreground(**kwargs)
+                self.assertEqual(result, (0, ""))
+                self.assertTrue(
+                    any(expected_reason in msg for msg in cm.output),
+                    f"Expected {expected_reason!r} in warning logs: {cm.output}",
+                )
+
+    def test_allows_normal_untitled_and_appwindow_tool_windows(self):
+        self.assertEqual(
+            self._run_foreground(hwnd=401, title="Notepad", ex_style=0, cls="Notepad"),
+            (401, "Notepad"),
+        )
+        self.assertEqual(
+            self._run_foreground(hwnd=402, title="", ex_style=0, cls="CustomWnd"),
+            (402, ""),
+        )
+        self.assertEqual(
+            self._run_foreground(
+                hwnd=403,
+                title="AppTool",
+                ex_style=self.WS_EX_TOOLWINDOW | self.WS_EX_APPWINDOW,
+                cls="AppToolWnd",
+            ),
+            (403, "AppTool"),
+        )
+
+    def test_allows_foreground_when_get_class_name_raises(self):
+        with self.assertLogs("platforms.windows.window_manager", level="WARNING") as cm:
+            result = self._run_foreground(
+                hwnd=501,
+                title="Normal App",
+                ex_style=0,
+                class_error=RuntimeError("GetClassName failed"),
+            )
+        self.assertEqual(result, (501, "Normal App"))
+        self.assertTrue(any("类名" in msg for msg in cm.output))
+
+    def test_allows_foreground_when_pid_or_style_query_raises(self):
+        with self.assertLogs("platforms.windows.window_manager", level="WARNING"):
+            self.assertEqual(
+                self._run_foreground(
+                    hwnd=502,
+                    title="PidErr App",
+                    pid_error=RuntimeError("GetWindowThreadProcessId failed"),
+                ),
+                (502, "PidErr App"),
+            )
+        with self.assertLogs("platforms.windows.window_manager", level="WARNING"):
+            self.assertEqual(
+                self._run_foreground(
+                    hwnd=503,
+                    title="StyleErr App",
+                    style_error=RuntimeError("GetWindowLong failed"),
+                ),
+                (503, "StyleErr App"),
+            )
+
+    def test_still_excludes_self_process_when_get_class_name_raises(self):
+        with self.assertLogs("platforms.windows.window_manager", level="WARNING") as cm:
+            result = self._run_foreground(
+                hwnd=504,
+                title="Self Dialog",
+                pid=os.getpid(),
+                class_error=RuntimeError("GetClassName failed"),
+            )
+        self.assertEqual(result, (0, ""))
+        self.assertTrue(any("本进程窗口" in msg for msg in cm.output))
+
+
 if __name__ == "__main__":
     unittest.main()

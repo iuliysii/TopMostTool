@@ -125,7 +125,6 @@ Configuration file located at `config/config.json`:
   "hotkey": "ctrl+space",
   "autostart": false,
   "notify_on_topmost": true,
-  "show_title_prefix": false,
   "language": "en",
   "version": "1.1"
 }
@@ -136,7 +135,6 @@ Configuration file located at `config/config.json`:
 | `hotkey` | Hotkey, e.g., `ctrl+f9`, `alt+space` | `ctrl+space` |
 | `autostart` | Auto-start on boot | `false` |
 | `notify_on_topmost` | Show notification when pinning | `true` |
-| `show_title_prefix` | Show pin marker in window title | `false` |
 | `language` | UI language (`zh_CN` / `en`) | `en` |
 
 Changes take effect after restart.

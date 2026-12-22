@@ -28,6 +28,7 @@ HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
 SWP_FLAGS = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
 WS_EX_TOPMOST = win32con.WS_EX_TOPMOST
+_EXCLUDED_WINDOW_CLASSES = frozenset({"Shell_TrayWnd", "Progman", "WorkerW"})
 
 
 class WindowsWindowManager(WindowManager):
@@ -50,14 +51,63 @@ class WindowsWindowManager(WindowManager):
         except Exception:
             return ""
     
+    def _excluded_window_reason(
+        self,
+        hwnd: int,
+        *,
+        ex_style: Optional[int] = None,
+        pid: Optional[int] = None,
+    ) -> Optional[str]:
+        """判断窗口是否命中排除规则，命中返回原因类别，否则返回 None。
+
+        各项判定独立捕获异常：查不清时保守放行并记日志，避免误杀正常窗口。
+        """
+        try:
+            class_name = win32gui.GetClassName(hwnd)
+        except Exception as e:
+            log.warning(f"获取窗口类名失败，保守放行类名检查 hwnd={hwnd}: {e}")
+            class_name = ""
+        if class_name in _EXCLUDED_WINDOW_CLASSES:
+            return f"系统窗口({class_name})"
+
+        if pid is None:
+            try:
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            except Exception as e:
+                log.warning(f"获取窗口进程 PID 失败，保守放行进程检查 hwnd={hwnd}: {e}")
+                pid = None
+        if pid is not None and pid == os.getpid():
+            return f"本进程窗口(pid={pid})"
+
+        if ex_style is None:
+            try:
+                ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+            except Exception as e:
+                log.warning(f"获取窗口扩展样式失败，保守放行工具窗口检查 hwnd={hwnd}: {e}")
+                ex_style = None
+        if (
+            ex_style is not None
+            and (ex_style & win32con.WS_EX_TOOLWINDOW)
+            and not (ex_style & win32con.WS_EX_APPWINDOW)
+        ):
+            return "纯工具窗口(WS_EX_TOOLWINDOW)"
+
+        return None
+
     def get_foreground_window(self) -> tuple[int, str]:
-        """获取当前焦点窗口"""
+        """获取当前焦点窗口（排除任务栏/桌面、本进程与纯工具窗口）"""
         try:
             hwnd = win32gui.GetForegroundWindow()
             if not hwnd:
                 log.warning("GetForegroundWindow 返回空句柄")
                 return 0, ""
             title = self._get_window_title(hwnd)
+            reason = self._excluded_window_reason(hwnd)
+            if reason is not None:
+                log.warning(
+                    f"忽略受排除的前台窗口 [{reason}]: hwnd={hwnd}  title={title!r}"
+                )
+                return 0, ""
             log.info(f"当前焦点窗口: hwnd={hwnd}  title={title!r}")
             return hwnd, title
         except Exception as e:
@@ -142,16 +192,8 @@ class WindowsWindowManager(WindowManager):
                 ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
                 if not (ex_style & WS_EX_TOPMOST):
                     return
-                if (ex_style & win32con.WS_EX_TOOLWINDOW) and not (ex_style & win32con.WS_EX_APPWINDOW):
-                    return
                 _, pid = win32process.GetWindowThreadProcessId(hwnd)
-                if pid == os.getpid():
-                    return
-                try:
-                    class_name = win32gui.GetClassName(hwnd)
-                except Exception:
-                    class_name = ""
-                if class_name in ("Shell_TrayWnd", "Progman"):
+                if self._excluded_window_reason(hwnd, ex_style=ex_style, pid=pid):
                     return
                 result.append({"hwnd": hwnd, "title": title, "pid": pid})
             except Exception as e:

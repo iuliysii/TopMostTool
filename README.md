@@ -125,7 +125,6 @@ python main.py
   "hotkey": "ctrl+space",
   "autostart": false,
   "notify_on_topmost": true,
-  "show_title_prefix": false,
   "language": "zh_CN",
   "version": "1.1"
 }
@@ -136,7 +135,6 @@ python main.py
 | `hotkey` | 快捷键，如 `ctrl+f9`、`alt+space` | `ctrl+space` |
 | `autostart` | 开机自启 | `false` |
 | `notify_on_topmost` | 置顶时显示气泡通知 | `true` |
-| `show_title_prefix` | 窗口标题显示置顶标记 | `false` |
 | `language` | 界面语言 (`zh_CN` / `en`) | `zh_CN` |
 
 修改后重启程序生效。

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.16] - 2026-12-22
+
+### Fixed
+- 修复 Windows 前台窗口无过滤导致快捷键可摘掉任务栏/桌面等系统窗口置顶且无恢复入口的问题：`platforms/windows/window_manager.py` 新增私有判定辅助方法 `_excluded_window_reason`（与 `get_topmost_windows` 共用排除口径，不改变枚举现有行为），`get_foreground_window` 命中系统窗口类名（`Shell_TrayWnd`、`Progman`、`WorkerW`）、本进程窗口或纯工具窗口（`WS_EX_TOOLWINDOW` 且无 `WS_EX_APPWINDOW`）时返回 `(0, "")` 并记 warning 日志说明原因类别，判定查询异常时保守放行并记日志避免误杀正常窗口；普通应用窗口、无标题窗口及带 `WS_EX_APPWINDOW` 的工具窗口照常返回。补充跨平台 stub 回归测试。
+- 清理 `README.md` 与 `README_EN.md` 中已下线的 `show_title_prefix` 配置示例行和说明表格行。
+
 ## [1.2.15] - 2026-12-21
 
 ### Fixed
