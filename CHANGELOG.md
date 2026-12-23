@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.18] - 2026-12-24
 
 ### Fixed
 - Linux 置顶/取消置顶在 `ewmh.setWmState` + `flush()` 后立即回读 `_NET_WM_STATE`，窗口管理器异步应用状态时会误判失败。现于约 300 ms 内轮询回读，延迟生效时仍返回成功。
