@@ -126,7 +126,7 @@ When running from source, the configuration file is `config/config.json`. Frozen
   "autostart": false,
   "notify_on_topmost": true,
   "language": "en",
-  "version": "1.2.18"
+  "version": "1.2.19"
 }
 ```
 

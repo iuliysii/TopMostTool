@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.19] - 2026-12-23
+
+### Fixed
+- Linux CI 在 Ubuntu 26.04 上安装系统依赖失败：`libappindicator3-dev` 拉入的 `libappindicator3-1` 与 `gir1.2-ayatanaappindicator3-0.1` 依赖的 `libayatana-appindicator3-1` 冲突，导致 `Build Linux` 无法产出 `TopMostTool-Linux`。现将 `.github/workflows/ci.yml` 中的 `libappindicator3-dev` 全部改为 `libayatana-appindicator3-dev`，与 GTK/Ayatana typelib 包保持一致。
+
 ## [1.2.18] - 2026-12-24
 
 ### Fixed
