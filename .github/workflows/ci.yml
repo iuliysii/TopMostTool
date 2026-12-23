@@ -14,9 +14,31 @@ on:
         required: false
         default: ''
         type: string
+      macos_runner:
+        description: 'arm64 macOS runner label. macos-15 is the default because macos-latest/macos-26 have been capacity-constrained.'
+        required: false
+        default: macos-15
+        type: choice
+        options:
+          - macos-15
+          - macos-latest
+          - macos-26
+      platforms:
+        description: 'Which platforms to test and, on a release rebuild, publish. Use windows-linux to skip macOS, or macos-only to backfill TopMostTool-macOS.'
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - windows-linux
+          - macos-only
 
 permissions:
   contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Tag rebuilds must check out the requested tag. workflow_dispatch from main
@@ -26,6 +48,8 @@ env:
 jobs:
   test:
     name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    # inputs.platforms is empty on push/pull_request.
+    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows-linux'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -37,8 +61,10 @@ jobs:
       - name: Validate optional release tag
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "${{ inputs.release_tag }}" =~ ^v[0-9] ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9] ]]; then
             echo "release_tag must look like v1.2.17"
             exit 1
           fi
@@ -77,16 +103,21 @@ jobs:
   # Hosted macOS arm64 runners have been cancelling queued jobs after ~15 minutes
   # ("not acquired by Runner of type hosted"). One runner covering 3.10-3.12 keeps
   # macOS coverage without requesting three scarce machines at once.
+  # This job must fail loudly if it cannot acquire a runner so CI reports that
+  # macOS did not run; Windows/Linux builds no longer wait on it.
   test-macos:
-    name: Test (macos-latest)
-    runs-on: macos-latest
+    name: Test (${{ inputs.macos_runner || 'macos-15' }})
+    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos-only'
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
 
     steps:
       - name: Validate optional release tag
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "${{ inputs.release_tag }}" =~ ^v[0-9] ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9] ]]; then
             echo "release_tag must look like v1.2.17"
             exit 1
           fi
@@ -143,9 +174,9 @@ jobs:
 
   build-windows:
     name: Build Windows
-    needs: [test, test-macos]
+    needs: [test]
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+    if: (inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows-linux') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
     permissions:
       contents: write
 
@@ -185,8 +216,10 @@ jobs:
   build-macos:
     name: Build macOS
     needs: [test, test-macos]
-    runs-on: macos-latest
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
+    # always() so a skipped Windows/Linux test job (platforms=macos-only) does not
+    # skip this build. test-macos must still succeed; a runner timeout stays red.
+    if: always() && (needs.test.result == 'success' || needs.test.result == 'skipped') && needs.test-macos.result == 'success' && (inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos-only') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
     permissions:
       contents: write
 
@@ -225,9 +258,9 @@ jobs:
 
   build-linux:
     name: Build Linux
-    needs: [test, test-macos]
+    needs: [test]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+    if: (inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows-linux') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
     permissions:
       contents: write
 
@@ -273,7 +306,7 @@ jobs:
     name: Create Release
     needs: [build-windows, build-macos, build-linux]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+    if: always() && (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' || needs.build-macos.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
     permissions:
       contents: write
 
@@ -283,19 +316,25 @@ jobs:
         with:
           ref: ${{ env.CHECKOUT_REF }}
 
+      - name: Prepare artifacts directory
+        run: mkdir -p artifacts
+
       - name: Download Windows artifact
+        if: needs.build-windows.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: TopMostTool-Windows
           path: artifacts
 
       - name: Download macOS artifact
+        if: needs.build-macos.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: TopMostTool-macOS
           path: artifacts
 
       - name: Download Linux artifact
+        if: needs.build-linux.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: TopMostTool-Linux
@@ -309,10 +348,32 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ inputs.release_tag || github.ref_name }}
-          files: |
-            artifacts/TopMostTool-Windows.exe
-            artifacts/TopMostTool-macOS
-            artifacts/TopMostTool-Linux
+          files: artifacts/*
           generate_release_notes: ${{ github.event_name == 'push' }}
           draft: false
           prerelease: false
+
+      - name: Summarize release artifacts
+        if: always()
+        env:
+          WINDOWS_RESULT: ${{ needs.build-windows.result }}
+          MACOS_RESULT: ${{ needs.build-macos.result }}
+          LINUX_RESULT: ${{ needs.build-linux.result }}
+        run: |
+          {
+            echo "## Release artifacts"
+            echo
+            summarize() {
+              local label="$1"
+              local file="$2"
+              local result="$3"
+              if [ -f "artifacts/${file}" ]; then
+                echo "- ${label}: uploaded \`${file}\` (build: ${result})"
+              else
+                echo "- ${label}: skipped/missing \`${file}\` (build: ${result})"
+              fi
+            }
+            summarize "Windows" "TopMostTool-Windows.exe" "$WINDOWS_RESULT"
+            summarize "macOS" "TopMostTool-macOS" "$MACOS_RESULT"
+            summarize "Linux" "TopMostTool-Linux" "$LINUX_RESULT"
+          } >> "$GITHUB_STEP_SUMMARY"
