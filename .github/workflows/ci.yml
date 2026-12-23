@@ -8,9 +8,20 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing v* tag to rebuild and upload release assets (for example v1.2.17). Leave empty to test the selected branch only.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
+
+env:
+  # Tag rebuilds must check out the requested tag. workflow_dispatch from main
+  # otherwise uses github.sha of main, not the tagged commit.
+  CHECKOUT_REF: ${{ inputs.release_tag || github.ref }}
 
 jobs:
   test:
@@ -19,12 +30,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
         python-version: ['3.10', '3.11', '3.12']
 
     steps:
+      - name: Validate optional release tag
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: bash
+        run: |
+          if [[ ! "${{ inputs.release_tag }}" =~ ^v[0-9] ]]; then
+            echo "release_tag must look like v1.2.17"
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -48,21 +70,90 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a pytest tests/ -v --tb=short
 
-      - name: Run tests (Windows/macOS)
-        if: runner.os != 'Linux'
+      - name: Run tests (Windows)
+        if: runner.os == 'Windows'
+        run: pytest tests/ -v --tb=short
+
+  # Hosted macOS arm64 runners have been cancelling queued jobs after ~15 minutes
+  # ("not acquired by Runner of type hosted"). One runner covering 3.10-3.12 keeps
+  # macOS coverage without requesting three scarce machines at once.
+  test-macos:
+    name: Test (macos-latest)
+    runs-on: macos-latest
+
+    steps:
+      - name: Validate optional release tag
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: bash
+        run: |
+          if [[ ! "${{ inputs.release_tag }}" =~ ^v[0-9] ]]; then
+            echo "release_tag must look like v1.2.17"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install Python dependencies (3.10)
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-cov
+          pip install -r requirements.txt
+
+      - name: Run tests (Python 3.10)
+        run: pytest tests/ -v --tb=short
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Python dependencies (3.11)
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-cov
+          pip install -r requirements.txt
+
+      - name: Run tests (Python 3.11)
+        run: pytest tests/ -v --tb=short
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Python dependencies (3.12)
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest pytest-cov
+          pip install -r requirements.txt
+
+      - name: Run tests (Python 3.12)
         run: pytest tests/ -v --tb=short
 
   build-windows:
     name: Build Windows
-    needs: test
+    needs: [test, test-macos]
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
     permissions:
       contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -93,15 +184,17 @@ jobs:
 
   build-macos:
     name: Build macOS
-    needs: test
+    needs: [test, test-macos]
     runs-on: macos-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
     permissions:
       contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -132,15 +225,17 @@ jobs:
 
   build-linux:
     name: Build Linux
-    needs: test
+    needs: [test, test-macos]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
     permissions:
       contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Install system dependencies
         run: |
@@ -178,13 +273,15 @@ jobs:
     name: Create Release
     needs: [build-windows, build-macos, build-linux]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
     permissions:
       contents: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
@@ -211,10 +308,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             artifacts/TopMostTool-Windows.exe
             artifacts/TopMostTool-macOS
             artifacts/TopMostTool-Linux
-          generate_release_notes: true
+          generate_release_notes: ${{ github.event_name == 'push' }}
           draft: false
           prerelease: false
