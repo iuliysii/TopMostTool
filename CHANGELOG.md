@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.17] - 2026-12-23
+
+### Fixed
+- 修复配置跨进程陈旧快照整表覆盖问题（设置窗口子进程打开期间，托盘主进程修改语言/开机自启后，设置窗口保存时将其静默覆盖回旧值）：`config/config_manager.py` 新增私有读盘辅助函数 `_read_disk_config()`，`update()` 在应用本次 `kwargs` 前先重读 `config.json` 并将磁盘最新字段合并入缓存（未涉及字段以磁盘为准，本次 `kwargs` 涉及字段以 `kwargs` 为准；文件缺失、JSON 损坏或读失败时保持现有缓存行为不崩溃；无须落盘时缓存亦同步磁盘最新值；落盘失败回滚到合并后的更新前状态，坏值仍按原规则拒绝并返回 `False`）。补充跨进程配置更新回归测试。
+
 ## [1.2.16] - 2026-12-22
 
 ### Fixed

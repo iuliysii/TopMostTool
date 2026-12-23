@@ -450,5 +450,221 @@ class TestConfigVersionRefresh(unittest.TestCase):
         self.assertEqual(cfg.to_dict()["version"], current_version)
 
 
+class TestCrossProcessConfigUpdate(unittest.TestCase):
+    """跨进程配置更新前重读磁盘合并，避免陈旧快照覆盖另一进程已写入字段。"""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.config_file = os.path.join(self.temp_dir, "config.json")
+        self.original_path = config_manager._config_path
+        config_manager._config_path = lambda: self.config_file
+        config_manager._config_cache = None
+
+    def tearDown(self):
+        config_manager._config_path = self.original_path
+        config_manager._config_cache = None
+        for name in os.listdir(self.temp_dir):
+            os.remove(os.path.join(self.temp_dir, name))
+        os.rmdir(self.temp_dir)
+
+    def _write_disk(self, data: dict) -> None:
+        with open(self.config_file, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+
+    def _read_disk(self) -> dict:
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_update_preserves_other_process_disk_changes(self):
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        })
+        cfg = config_manager.load()
+        self.assertEqual(cfg.language, "zh_CN")
+        self.assertFalse(cfg.autostart)
+
+        # 模拟主进程在托盘中修改了 language 与 autostart 并落盘
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": True,
+            "notify_on_topmost": True,
+            "language": "en",
+        })
+
+        self.assertTrue(config_manager.update(notify_on_topmost=False))
+
+        disk = self._read_disk()
+        self.assertEqual(disk["language"], "en")
+        self.assertTrue(disk["autostart"])
+        self.assertFalse(disk["notify_on_topmost"])
+        self.assertEqual(disk["hotkey"], "ctrl+space")
+
+        cached = config_manager.get()
+        self.assertEqual(cached.language, "en")
+        self.assertTrue(cached.autostart)
+        self.assertFalse(cached.notify_on_topmost)
+
+    def test_update_kwargs_wins_over_disk_conflict(self):
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        })
+        config_manager.load()
+
+        # 另一进程改了 language、hotkey、autostart
+        self._write_disk({
+            "hotkey": "ctrl+f1",
+            "autostart": True,
+            "notify_on_topmost": True,
+            "language": "en",
+        })
+
+        # language 与旧缓存相同但与磁盘冲突，hotkey 与两者都不同：均应以 kwargs 为准
+        self.assertTrue(config_manager.update(language="zh_CN", hotkey="ctrl+f9"))
+
+        disk = self._read_disk()
+        self.assertEqual(disk["language"], "zh_CN")
+        self.assertEqual(disk["hotkey"], "ctrl+f9")
+        self.assertTrue(disk["autostart"])
+
+        cached = config_manager.get()
+        self.assertEqual(cached.language, "zh_CN")
+        self.assertEqual(cached.hotkey, "ctrl+f9")
+        self.assertTrue(cached.autostart)
+
+    def test_update_noop_still_syncs_disk_changes_into_cache(self):
+        from unittest.mock import patch
+
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        })
+        config_manager.load()
+
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": True,
+            "notify_on_topmost": True,
+            "language": "en",
+        })
+
+        with patch.object(config_manager, "save", wraps=config_manager.save) as mock_save:
+            self.assertTrue(config_manager.update(notify_on_topmost=True))
+            mock_save.assert_not_called()
+
+        cached = config_manager.get()
+        self.assertEqual(cached.language, "en")
+        self.assertTrue(cached.autostart)
+        self.assertTrue(cached.notify_on_topmost)
+
+    def test_update_with_corrupt_disk_file_falls_back_to_cache(self):
+        self._write_disk({
+            "hotkey": "ctrl+f9",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        })
+        config_manager.load()
+
+        with open(self.config_file, "w", encoding="utf-8") as f:
+            f.write("{corrupt json")
+
+        self.assertTrue(config_manager.update(notify_on_topmost=False))
+
+        disk = self._read_disk()
+        self.assertEqual(disk["hotkey"], "ctrl+f9")
+        self.assertFalse(disk["notify_on_topmost"])
+        self.assertEqual(config_manager.get().hotkey, "ctrl+f9")
+        self.assertFalse(config_manager.get().notify_on_topmost)
+
+        # 非对象 JSON 根同样按损坏处理，不崩溃、保留缓存并落盘
+        with open(self.config_file, "w", encoding="utf-8") as f:
+            f.write("[1, 2, 3]")
+
+        self.assertTrue(config_manager.update(notify_on_topmost=True))
+        disk = self._read_disk()
+        self.assertEqual(disk["hotkey"], "ctrl+f9")
+        self.assertTrue(disk["notify_on_topmost"])
+
+    def test_update_with_missing_disk_file_keeps_cache(self):
+        config_manager._config_cache = config_manager.AppConfig(hotkey="ctrl+f12")
+        self.assertFalse(os.path.exists(self.config_file))
+
+        self.assertTrue(config_manager.update(notify_on_topmost=False))
+
+        disk = self._read_disk()
+        self.assertEqual(disk["hotkey"], "ctrl+f12")
+        self.assertFalse(disk["notify_on_topmost"])
+
+    def test_update_save_failure_rolls_back_to_merged_state(self):
+        from unittest.mock import patch
+
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        })
+        config_manager.load()
+
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": True,
+            "notify_on_topmost": True,
+            "language": "en",
+        })
+
+        notified = []
+        config_manager.on_change(notified.append)
+        try:
+            with patch.object(config_manager, "save", return_value=False):
+                ok = config_manager.update(notify_on_topmost=False)
+        finally:
+            config_manager._change_callbacks.remove(notified.append)
+
+        self.assertFalse(ok)
+        self.assertEqual(notified, [])
+        cached = config_manager.get()
+        self.assertTrue(cached.notify_on_topmost)
+        self.assertEqual(cached.language, "en")
+        self.assertTrue(cached.autostart)
+
+    def test_update_rejected_value_still_applies_valid_fields_and_preserves_disk(self):
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        })
+        config_manager.load()
+
+        self._write_disk({
+            "hotkey": "ctrl+space",
+            "autostart": True,
+            "notify_on_topmost": True,
+            "language": "en",
+        })
+
+        ok = config_manager.update(language="invalid_lang", notify_on_topmost=False)
+        self.assertFalse(ok)
+
+        disk = self._read_disk()
+        self.assertEqual(disk["language"], "en")
+        self.assertTrue(disk["autostart"])
+        self.assertFalse(disk["notify_on_topmost"])
+
+        cached = config_manager.get()
+        self.assertEqual(cached.language, "en")
+        self.assertTrue(cached.autostart)
+        self.assertFalse(cached.notify_on_topmost)
+
+
 if __name__ == "__main__":
     unittest.main()

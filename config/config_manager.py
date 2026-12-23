@@ -100,7 +100,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.16"
+    version: str = "1.2.17"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
@@ -283,12 +283,43 @@ def get() -> AppConfig:
     return _config_cache
 
 
+def _read_disk_config() -> Optional[AppConfig]:
+    """从磁盘读取最新配置用于更新前合并；缺失、损坏或读取失败时返回 None。"""
+    path = _config_path()
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            file_data = json.load(f)
+    except json.JSONDecodeError as e:
+        log.warning(f"Invalid JSON in config file: {e}")
+        return None
+    except Exception as e:
+        log.warning(f"Failed to read config file: {e}")
+        return None
+
+    if not isinstance(file_data, dict):
+        log.warning("Invalid config file root: expected JSON object")
+        return None
+
+    disk_config = AppConfig.from_dict(file_data)
+    disk_config.validate_and_fix()
+    return disk_config
+
+
 def update(**kwargs) -> bool:
     """批量更新配置项，返回是否成功（无变更也算成功；被拒或落盘失败返回 False）。
 
-    落盘失败时回滚内存值且不通知回调，避免运行期用着重启就丢的配置。
+    更新前先从磁盘合并最新配置，避免多进程陈旧缓存整表覆盖其他进程已落盘的改动；
+    落盘失败时回滚到合并后的更新前状态且不通知回调，避免运行期用着重启就丢的配置。
     """
     config = get()
+    disk_config = _read_disk_config()
+    if disk_config is not None:
+        merge_keys = set(inspect.signature(AppConfig).parameters) - {"version"}
+        for field_name in merge_keys:
+            setattr(config, field_name, getattr(disk_config, field_name))
+
     changed = False
     rejected = False
     previous = {}
