@@ -103,12 +103,17 @@ jobs:
   # Hosted macOS arm64 runners have been cancelling queued jobs after ~15 minutes
   # ("not acquired by Runner of type hosted"). One runner covering 3.10-3.12 keeps
   # macOS coverage without requesting three scarce machines at once.
+  # On a v* tag or macos-only/all release rebuild, this same job also builds and
+  # uploads TopMostTool-macOS so a second scarce runner is never queued.
   # This job must fail loudly if it cannot acquire a runner so CI reports that
   # macOS did not run; Windows/Linux builds no longer wait on it.
   test-macos:
     name: Test (${{ inputs.macos_runner || 'macos-15' }})
     if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos-only'
     runs-on: ${{ inputs.macos_runner || 'macos-15' }}
+    outputs:
+      # success only when the release artifact was built and uploaded.
+      built_macos: ${{ steps.upload-macos.outcome }}
 
     steps:
       - name: Validate optional release tag
@@ -172,6 +177,31 @@ jobs:
       - name: Run tests (Python 3.12)
         run: pytest tests/ -v --tb=short
 
+      # Reuse the Python 3.12 environment from the last test steps. These steps
+      # run only for tag releases and workflow_dispatch rebuilds of a v* tag.
+      - name: Install PyInstaller
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+        run: pip install pyinstaller
+
+      - name: Build executable
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+        run: |
+          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._darwin --hidden-import pynput.keyboard._darwin --add-data "locales:locales" --add-data "assets:assets" main.py
+
+      - name: Rename for release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+        run: |
+          mv dist/TopMostTool dist/TopMostTool-macOS
+
+      - name: Upload artifact
+        id: upload-macos
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: TopMostTool-macOS
+          path: dist/TopMostTool-macOS
+          if-no-files-found: error
+
   build-windows:
     name: Build Windows
     needs: [test]
@@ -211,49 +241,6 @@ jobs:
         with:
           name: TopMostTool-Windows
           path: dist/TopMostTool-Windows.exe
-          if-no-files-found: error
-
-  build-macos:
-    name: Build macOS
-    needs: [test, test-macos]
-    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
-    # always() so a skipped Windows/Linux test job (platforms=macos-only) does not
-    # skip this build. test-macos must still succeed; a runner timeout stays red.
-    if: always() && (needs.test.result == 'success' || needs.test.result == 'skipped') && needs.test-macos.result == 'success' && (inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos-only') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.CHECKOUT_REF }}
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller
-          pip install -r requirements.txt
-
-      - name: Build executable
-        run: |
-          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._darwin --hidden-import pynput.keyboard._darwin --add-data "locales:locales" --add-data "assets:assets" main.py
-
-      - name: Rename for release
-        run: |
-          mv dist/TopMostTool dist/TopMostTool-macOS
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TopMostTool-macOS
-          path: dist/TopMostTool-macOS
           if-no-files-found: error
 
   build-linux:
@@ -304,9 +291,12 @@ jobs:
 
   release:
     name: Create Release
-    needs: [build-windows, build-macos, build-linux]
+    needs: [build-windows, test-macos, build-linux]
     runs-on: ubuntu-latest
-    if: always() && (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' || needs.build-macos.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
+    # always() so a skipped or failed macOS job does not block Windows/Linux
+    # assets, and so platforms=macos-only can still publish after Windows/Linux
+    # jobs are skipped. macOS counts only when the artifact was uploaded.
+    if: always() && (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' || needs.test-macos.outputs.built_macos == 'success') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
     permissions:
       contents: write
 
@@ -327,7 +317,7 @@ jobs:
           path: artifacts
 
       - name: Download macOS artifact
-        if: needs.build-macos.result == 'success'
+        if: needs.test-macos.outputs.built_macos == 'success'
         uses: actions/download-artifact@v4
         with:
           name: TopMostTool-macOS
@@ -357,7 +347,7 @@ jobs:
         if: always()
         env:
           WINDOWS_RESULT: ${{ needs.build-windows.result }}
-          MACOS_RESULT: ${{ needs.build-macos.result }}
+          MACOS_RESULT: ${{ needs.test-macos.outputs.built_macos == 'success' && 'success' || needs.test-macos.result }}
           LINUX_RESULT: ${{ needs.build-linux.result }}
         run: |
           {
