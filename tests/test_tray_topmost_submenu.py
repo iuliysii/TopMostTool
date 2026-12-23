@@ -52,10 +52,15 @@ class TestTrayTopmostSubmenuLabels(unittest.TestCase):
 
         fake_wm = Mock()
         fake_wm.is_window_valid.return_value = True
-        if isinstance(is_topmost, BaseException) or callable(is_topmost):
+        if isinstance(is_topmost, BaseException):
             fake_wm.is_topmost.side_effect = is_topmost
+            fake_wm.query_topmost.return_value = None
+        elif callable(is_topmost):
+            fake_wm.is_topmost.side_effect = is_topmost
+            fake_wm.query_topmost.side_effect = is_topmost
         else:
             fake_wm.is_topmost.return_value = is_topmost
+            fake_wm.query_topmost.return_value = is_topmost
         fake_wm.get_topmost_windows.return_value = topmost_windows
         tray._window_manager = fake_wm
 

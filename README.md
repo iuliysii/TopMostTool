@@ -26,7 +26,7 @@
 - **🔑 全局快捷键** — 按 `Ctrl+Space` 立即置顶 / 取消置顶当前焦点窗口
 - **📋 托盘菜单** — 右键查看所有已置顶窗口，单独或批量取消
 - **🔄 一键清除** — 菜单中一键取消全部置顶
-- **🚀 开机自启** — 写入注册表，开机自动常驻后台
+- **🚀 开机自启** — 仅 Windows：写入注册表，开机自动常驻后台
 - **🌍 多语言支持** — 支持中文 / English，实时切换
 - **💻 平台** — Windows、Linux（X11）完整支持；macOS 因公有 API 不支持跨进程置顶其他应用窗口，**无法置顶**，仅能启动托盘与检测窗口层级
 - **⚙️ 设置界面** — 图形化设置窗口，快捷键录制
@@ -90,7 +90,7 @@ python main.py
 
 ```bash
 # 安装系统依赖 (Ubuntu/Debian)
-sudo apt install libx11-dev libxext-dev python3-gi libappindicator3-1
+sudo apt install libx11-dev libxext-dev python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1
 
 # 安装 Python 依赖
 pip install -r requirements.txt
@@ -118,7 +118,7 @@ python main.py
 
 ## ⚙️ 配置
 
-配置文件位于 `config/config.json`，可直接编辑：
+源码运行时配置文件位于 `config/config.json`，可直接编辑。打包后的可执行文件把配置写到每用户目录：Windows 为 `%APPDATA%\TopMostTool\config.json`，Linux / macOS 为 `$XDG_CONFIG_HOME/topmost-tool/config.json`（未设置 `XDG_CONFIG_HOME` 时为 `~/.config/topmost-tool/config.json`）。若新路径还没有配置、而旧版曾把 `config.json` 放在可执行文件旁边，启动时会尽力迁移。
 
 ```json
 {
@@ -126,7 +126,7 @@ python main.py
   "autostart": false,
   "notify_on_topmost": true,
   "language": "zh_CN",
-  "version": "1.1"
+  "version": "1.2.17"
 }
 ```
 
@@ -184,7 +184,7 @@ TopMostTool/
 | 窗口管理 | pywin32 | pyobjc（仅检测，不支持置顶） | python-xlib + ewmh |
 | 快捷键监听 | keyboard | pynput | pynput |
 | 系统托盘 | pystray (Win32) | pystray (Darwin) | pystray (GTK) |
-| 开机自启 | 注册表 | LaunchAgent | .desktop |
+| 开机自启 | 注册表 | 不支持 | 不支持 |
 
 ---
 

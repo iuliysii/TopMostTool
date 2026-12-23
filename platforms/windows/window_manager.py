@@ -114,14 +114,19 @@ class WindowsWindowManager(WindowManager):
             log.error(f"get_foreground_window 异常: {e}")
             return 0, ""
     
-    def is_topmost(self, hwnd: int) -> bool:
-        """判断窗口是否置顶"""
+    def query_topmost(self, hwnd: int) -> Optional[bool]:
+        """查询窗口是否置顶。查询失败返回 None，避免与明确的 False 混淆。"""
         try:
             ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
             return bool(ex_style & WS_EX_TOPMOST)
         except Exception as e:
-            log.error(f"is_topmost 异常 hwnd={hwnd}: {e}")
-            return False
+            log.error(f"query_topmost 异常 hwnd={hwnd}: {e}")
+            return None
+
+    def is_topmost(self, hwnd: int) -> bool:
+        """判断窗口是否置顶"""
+        result = self.query_topmost(hwnd)
+        return bool(result)
     
     def set_topmost(self, hwnd: int, on: bool) -> bool:
         """设置窗口置顶状态"""

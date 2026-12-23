@@ -34,7 +34,7 @@ on:
           - macos-only
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.release_tag || github.ref }}
@@ -64,8 +64,12 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9] ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "release_tag must look like v1.2.17"
+            exit 1
+          fi
+          if ! git ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${RELEASE_TAG}" >/dev/null; then
+            echo "release_tag ${RELEASE_TAG} does not exist on the remote"
             exit 1
           fi
 
@@ -75,7 +79,7 @@ jobs:
           ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: 'pip'
@@ -122,8 +126,12 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9] ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "release_tag must look like v1.2.17"
+            exit 1
+          fi
+          if ! git ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${RELEASE_TAG}" >/dev/null; then
+            echo "release_tag ${RELEASE_TAG} does not exist on the remote"
             exit 1
           fi
 
@@ -133,7 +141,7 @@ jobs:
           ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.10'
           cache: 'pip'
@@ -148,7 +156,7 @@ jobs:
         run: pytest tests/ -v --tb=short
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -163,7 +171,7 @@ jobs:
         run: pytest tests/ -v --tb=short
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -196,19 +204,18 @@ jobs:
       - name: Upload artifact
         id: upload-macos
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TopMostTool-macOS
           path: dist/TopMostTool-macOS
           if-no-files-found: error
+          overwrite: true
 
   build-windows:
     name: Build Windows
     needs: [test]
     runs-on: windows-latest
     if: (inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows-linux') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -217,7 +224,7 @@ jobs:
           ref: ${{ env.CHECKOUT_REF }}
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -237,19 +244,18 @@ jobs:
           Move-Item -Path dist/TopMostTool.exe -Destination dist/TopMostTool-Windows.exe
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TopMostTool-Windows
           path: dist/TopMostTool-Windows.exe
           if-no-files-found: error
+          overwrite: true
 
   build-linux:
     name: Build Linux
     needs: [test]
     runs-on: ubuntu-latest
     if: (inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows-linux') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v')))
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -260,34 +266,46 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxtst-dev libappindicator3-dev
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxtst-dev libappindicator3-dev python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 python3-venv
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: 'pip'
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller
-          pip install -r requirements.txt
+          # Hosted setup-python cannot import distro python3-gi. Build with a
+          # system-site-packages venv so PyInstaller can see gi / GTK typelibs.
+          /usr/bin/python3 -m venv --system-site-packages .venv-linux-build
+          .venv-linux-build/bin/python -m pip install --upgrade pip
+          .venv-linux-build/bin/pip install pyinstaller
+          .venv-linux-build/bin/pip install -r requirements.txt
+          .venv-linux-build/bin/python -c "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk"
 
       - name: Build executable
         run: |
-          pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._gtk --hidden-import pynput.keyboard._xorg --add-data "locales:locales" --add-data "assets:assets" main.py
+          .venv-linux-build/bin/pyinstaller --noconsole --onefile --name TopMostTool --hidden-import pystray._gtk --hidden-import pystray._appindicator --hidden-import pynput.keyboard._xorg --hidden-import gi --hidden-import gi.repository.Gtk --hidden-import gi.repository.GLib --hidden-import gi.repository.GObject --hidden-import gi.repository.Gdk --hidden-import gi.repository.AyatanaAppIndicator3 --add-data "locales:locales" --add-data "assets:assets" main.py
+
+      - name: Verify GTK tray backend bundled
+        run: |
+          toc="build/TopMostTool/PYZ-00.toc"
+          test -f "$toc"
+          grep -E "gi(\.repository)?" "$toc"
+          grep -Eq "gi\\.repository|'gi'" "$toc"
 
       - name: Rename for release
         run: |
           mv dist/TopMostTool dist/TopMostTool-Linux
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TopMostTool-Linux
           path: dist/TopMostTool-Linux
           if-no-files-found: error
+          overwrite: true
 
   release:
     name: Create Release
@@ -311,21 +329,21 @@ jobs:
 
       - name: Download Windows artifact
         if: needs.build-windows.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: TopMostTool-Windows
           path: artifacts
 
       - name: Download macOS artifact
         if: needs.test-macos.outputs.built_macos == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: TopMostTool-macOS
           path: artifacts
 
       - name: Download Linux artifact
         if: needs.build-linux.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: TopMostTool-Linux
           path: artifacts

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Linux 置顶/取消置顶在 `ewmh.setWmState` + `flush()` 后立即回读 `_NET_WM_STATE`，窗口管理器异步应用状态时会误判失败。现于约 300 ms 内轮询回读，延迟生效时仍返回成功。
+- Linux 发布包补齐 GTK/AppIndicator 托盘后端：CI 与 `scripts/build_linux.sh` 安装 `python3-gi`、`gir1.2-gtk-3.0`、`gir1.2-ayatanaappindicator3-0.1`，用 `--system-site-packages` 虚拟环境让 PyInstaller 能导入 `gi`，并在打包后检查产物包含 `gi`。
+- 打包版不再把 `config.json` 写在可执行文件旁边：Windows 使用 `%APPDATA%\TopMostTool`，Linux/macOS 使用 `$XDG_CONFIG_HOME/topmost-tool` 或 `~/.config/topmost-tool`；若新路径尚无配置且旧文件仍在 exe 旁，则尽力迁移，exe 目录只读时不崩溃。
+- 托盘对账改为 `query_topmost()`：查询失败返回 `None` 时保留受管记录，不再把查询错误折叠成 `False` 后误删窗口。`is_topmost()` 仍返回 `bool` 以保持兼容。
+- 启动阶段导入失败、缺少 `DISPLAY` 等初始化异常改为捕获并给出可读提示；无显示环境时不弹窗、不抛出 PyInstaller 裸 traceback。打包且 `--noconsole` 导致 `stdout` 为空时，日志写入每用户目录下的滚动日志文件。
+- 设置/快捷键对话框子进程打开失败时，除记日志外向用户发送强制通知。
+- README 更正开机自启为仅 Windows，并写明打包版每用户配置路径。
+
+### Changed
+- GitHub Actions：`setup-python@v6`、`upload-artifact@v7`、`download-artifact@v8`；顶层权限改为 `contents: read`，仅 `release` 任务保留 `contents: write`；`release_tag` 校验收紧为 `vX.Y.Z` 并确认远程标签存在；`upload-artifact` 增加 `overwrite: true` 以便同一 run 重跑。`upload-artifact@v7` 仍默认 `archive: true`，`download-artifact@v8` 在 digest 不匹配时失败。
+
 ## [1.2.17] - 2026-12-23
 
 ### Fixed

@@ -4,6 +4,7 @@ main.py  —  应用入口
 """
 
 import logging
+import os
 import sys
 import threading
 import time
@@ -15,13 +16,51 @@ from core.i18n import init as init_i18n, t, get_language
 setup_logging()
 log = get_logger("main")
 
+
+def _display_available() -> bool:
+    """无显示环境时不要尝试弹 GUI 对话框。"""
+    if sys.platform.startswith("linux"):
+        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return True
+
+
+def _startup_failure(exc: BaseException, *, missing_deps: bool = False) -> None:
+    """启动失败时记日志、打印可读信息，有显示时再尽力弹窗，避免 PyInstaller 裸 traceback。"""
+    log.error(f"启动失败: {exc}")
+    if missing_deps:
+        log.error("请确认已安装依赖：pip install -r requirements.txt")
+    try:
+        init_i18n()
+        title = t("notifications.startup_failed")
+        message = t("notifications.startup_failed_detail", error=str(exc))
+        if title == "notifications.startup_failed":
+            raise RuntimeError("i18n unavailable")
+    except Exception:
+        title = "TopMost Tool"
+        message = f"启动失败 / Failed to start: {exc}"
+    stream = sys.stderr if sys.stderr is not None else sys.stdout
+    if stream is not None:
+        print(message, file=stream)
+    if _display_available():
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror(title, message)
+            root.destroy()
+        except Exception:
+            pass
+    sys.exit(1)
+
+
 try:
     from config import config_manager
     from ui.tray_app import TrayApp
-except ImportError as e:
+except Exception as e:
     log.error(f"模块导入失败: {e}")
-    log.error("请确认已安装依赖：pip install -r requirements.txt")
-    sys.exit(1)
+    _startup_failure(e, missing_deps=isinstance(e, ImportError))
 
 
 _window_manager = None
@@ -255,9 +294,9 @@ def main() -> None:
     try:
         from platforms import get_platform, get_window_manager, get_hotkey_listener
         log.info(f"检测到平台: {get_platform()}")
-    except ImportError as e:
+    except Exception as e:
         log.error(f"平台模块导入失败: {e}")
-        sys.exit(1)
+        _startup_failure(e, missing_deps=isinstance(e, ImportError))
     
     try:
         cfg = config_manager.load()
@@ -271,12 +310,9 @@ def main() -> None:
     try:
         _window_manager = get_window_manager()
         _hotkey_listener = get_hotkey_listener()
-    except RuntimeError as e:
-        log.error(str(e))
-        sys.exit(1)
-    except ImportError as e:
-        log.error(f"平台依赖缺失: {e}")
-        sys.exit(1)
+    except Exception as e:
+        log.error(f"平台初始化失败: {e}")
+        _startup_failure(e, missing_deps=isinstance(e, ImportError))
     
     hotkey = cfg.hotkey
     log.info(t('log.config_loaded', hotkey=hotkey))
@@ -311,4 +347,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        _startup_failure(e)
