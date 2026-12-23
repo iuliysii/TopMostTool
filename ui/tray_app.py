@@ -158,9 +158,13 @@ class TrayApp:
                 if not hwnd:
                     continue
                 try:
-                    still_topmost = self._window_manager.is_topmost(hwnd)
+                    still_topmost = self._window_manager.query_topmost(hwnd)
                 except Exception as e:
                     log.debug(f"核对窗口置顶状态失败，保留记录 hwnd={hwnd}: {e}")
+                    remaining_hwnds.append(hwnd)
+                    continue
+                if still_topmost is None:
+                    log.debug(f"核对窗口置顶状态失败，保留记录 hwnd={hwnd}")
                     remaining_hwnds.append(hwnd)
                     continue
                 if still_topmost is False:
@@ -309,6 +313,7 @@ class TrayApp:
                 )
                 if res.returncode != 0:
                     log.error(f"打开设置窗口失败 (exit {res.returncode}): {res.stderr.strip()}")
+                    self.notify(t('tray.settings'), t('notifications.dialog_failed'), force=True)
                     return
                 data = json.loads(res.stdout.strip().splitlines()[-1])
                 config_manager.load()
@@ -319,6 +324,7 @@ class TrayApp:
                 icon.update_menu()
             except Exception as e:
                 log.error(f"打开设置窗口失败: {e}")
+                self.notify(t('tray.settings'), t('notifications.dialog_failed'), force=True)
             finally:
                 self._dialog_lock.release()
 
@@ -343,6 +349,7 @@ class TrayApp:
                 )
                 if res.returncode != 0:
                     log.error(f"打开快捷键设置失败 (exit {res.returncode}): {res.stderr.strip()}")
+                    self.notify(t('hotkey_dialog.title'), t('notifications.dialog_failed'), force=True)
                     return
                 data = json.loads(res.stdout.strip().splitlines()[-1])
                 new_hotkey = data.get("hotkey")
@@ -351,6 +358,7 @@ class TrayApp:
                     icon.update_menu()
             except Exception as e:
                 log.error(f"打开快捷键设置失败: {e}")
+                self.notify(t('hotkey_dialog.title'), t('notifications.dialog_failed'), force=True)
             finally:
                 self._dialog_lock.release()
 

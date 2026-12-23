@@ -6,6 +6,7 @@ Linux 窗口管理器
 
 import logging
 import threading
+import time
 from typing import List, Optional
 
 from platforms.base import WindowManager
@@ -23,6 +24,10 @@ except ImportError as e:
     ) from e
 
 log = logging.getLogger(__name__)
+
+# Window managers apply _NET_WM_STATE asynchronously (about 2 ms on openbox).
+_WM_STATE_POLL_TIMEOUT = 0.3
+_WM_STATE_POLL_INTERVAL = 0.01
 
 
 class LinuxWindowManager(WindowManager):
@@ -78,17 +83,33 @@ class LinuxWindowManager(WindowManager):
                 log.error(f"get_foreground_window 异常: {e}")
                 return 0, ""
     
-    def is_topmost(self, hwnd: int) -> bool:
-        """判断窗口是否置顶"""
+    def _window_is_above(self, window) -> bool:
+        states = self._ewmh.getWmState(window, str=True) or []
+        return '_NET_WM_STATE_ABOVE' in states
+
+    def _wait_for_above(self, window, expected: bool) -> bool:
+        """Poll _NET_WM_STATE until it matches expected or the timeout elapses."""
+        deadline = time.monotonic() + _WM_STATE_POLL_TIMEOUT
+        actual = self._window_is_above(window)
+        while actual != expected and time.monotonic() < deadline:
+            time.sleep(_WM_STATE_POLL_INTERVAL)
+            actual = self._window_is_above(window)
+        return actual
+
+    def query_topmost(self, hwnd: int) -> Optional[bool]:
+        """查询窗口是否置顶。查询失败返回 None，避免与明确的 False 混淆。"""
         with self._lock:
             try:
                 window = self._display.create_resource_object('window', hwnd)
-                
-                states = self._ewmh.getWmState(window, str=True) or []
-                return '_NET_WM_STATE_ABOVE' in states
+                return self._window_is_above(window)
             except Exception as e:
-                log.error(f"is_topmost 异常 hwnd={hwnd}: {e}")
-                return False
+                log.error(f"query_topmost 异常 hwnd={hwnd}: {e}")
+                return None
+
+    def is_topmost(self, hwnd: int) -> bool:
+        """判断窗口是否置顶"""
+        result = self.query_topmost(hwnd)
+        return bool(result)
     
     def set_topmost(self, hwnd: int, on: bool) -> bool:
         """设置窗口置顶状态"""
@@ -98,19 +119,19 @@ class LinuxWindowManager(WindowManager):
                 title = self._get_window_title(window)
                 action = "置顶" if on else "取消置顶"
                 
-                states = self._ewmh.getWmState(window, str=True) or []
+                currently_above = self._window_is_above(window)
                 
                 if on:
-                    if '_NET_WM_STATE_ABOVE' not in states:
+                    if not currently_above:
                         self._ewmh.setWmState(window, 1, '_NET_WM_STATE_ABOVE')
                         self._ewmh.display.flush()
                 else:
-                    if '_NET_WM_STATE_ABOVE' in states:
+                    if currently_above:
                         self._ewmh.setWmState(window, 0, '_NET_WM_STATE_ABOVE')
                         self._ewmh.display.flush()
                 
-                # 回读验证：WM 可能忽略 _NET_WM_STATE 请求
-                actual = '_NET_WM_STATE_ABOVE' in (self._ewmh.getWmState(window, str=True) or [])
+                # 回读验证：WM 异步应用 _NET_WM_STATE，立即回读可能仍是旧状态
+                actual = self._wait_for_above(window, on)
                 if actual != on:
                     log.warning(f"{action}未生效: wid={hwnd} title={title!r} actual_above={actual}")
                     return False

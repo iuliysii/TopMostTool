@@ -90,7 +90,7 @@ python main.py
 
 ```bash
 # Install system dependencies (Ubuntu/Debian)
-sudo apt install libx11-dev libxext-dev python3-gi libappindicator3-1
+sudo apt install libx11-dev libxext-dev python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1
 
 # Install Python dependencies
 pip install -r requirements.txt
@@ -118,7 +118,7 @@ python main.py
 
 ## ⚙️ Configuration
 
-Configuration file located at `config/config.json`:
+When running from source, the configuration file is `config/config.json`. Frozen executables store it in a per-user directory: `%APPDATA%\TopMostTool\config.json` on Windows, and `$XDG_CONFIG_HOME/topmost-tool/config.json` on Linux / macOS (`~/.config/topmost-tool/config.json` when `XDG_CONFIG_HOME` is unset). If the new file does not exist yet and an older build left `config.json` next to the executable, startup copies it over on a best-effort basis.
 
 ```json
 {
@@ -126,7 +126,7 @@ Configuration file located at `config/config.json`:
   "autostart": false,
   "notify_on_topmost": true,
   "language": "en",
-  "version": "1.1"
+  "version": "1.2.17"
 }
 ```
 
@@ -184,7 +184,7 @@ TopMostTool/
 | Window Management | pywin32 | pyobjc (detection only, pinning unsupported) | python-xlib + ewmh |
 | Hotkey Listener | keyboard | pynput | pynput |
 | System Tray | pystray (Win32) | pystray (Darwin) | pystray (GTK) |
-| Auto-start | Registry | LaunchAgent | .desktop |
+| Auto-start | Registry | Unsupported | Unsupported |
 
 ---
 

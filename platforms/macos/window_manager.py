@@ -62,40 +62,49 @@ class MacOSWindowManager(WindowManager):
         except Exception:
             return ""
     
+    def _lookup_window_info(self, pid: int) -> Optional[dict]:
+        """获取指定 PID 的窗口信息。查询失败时向上抛出，由调用方决定如何处理。"""
+        options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
+        window_list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
+        if not window_list:
+            return None
+
+        best_window = None
+        min_level = None
+        for window in window_list:
+            window_pid = window.get('kCGWindowOwnerPID', 0)
+            if window_pid == pid:
+                level = window.get('kCGWindowLayer', 0)
+                if min_level is None or level < min_level:
+                    min_level = level
+                    best_window = window
+        return best_window
+
     def _get_window_info(self, pid: int) -> Optional[dict]:
         """获取指定 PID 的窗口信息"""
         try:
-            options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
-            window_list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
-            if not window_list:
-                return None
-            
-            best_window = None
-            min_level = None
-            for window in window_list:
-                window_pid = window.get('kCGWindowOwnerPID', 0)
-                if window_pid == pid:
-                    level = window.get('kCGWindowLayer', 0)
-                    if min_level is None or level < min_level:
-                        min_level = level
-                        best_window = window
-            return best_window
+            return self._lookup_window_info(pid)
         except Exception as e:
             log.error(f"_get_window_info 异常 pid={pid}: {e}")
             return None
     
-    def is_topmost(self, hwnd: int) -> bool:
-        """判断窗口是否置顶"""
+    def query_topmost(self, hwnd: int) -> Optional[bool]:
+        """查询窗口是否置顶。查询失败返回 None，避免与明确的 False 混淆。"""
         try:
-            window_info = self._get_window_info(hwnd)
+            window_info = self._lookup_window_info(hwnd)
             if window_info is None:
                 return False
-            
+
             window_level = window_info.get('kCGWindowLayer', 0)
             return window_level >= FLOATING_WINDOW_LEVEL
         except Exception as e:
-            log.error(f"is_topmost 异常 hwnd={hwnd}: {e}")
-            return False
+            log.error(f"query_topmost 异常 hwnd={hwnd}: {e}")
+            return None
+
+    def is_topmost(self, hwnd: int) -> bool:
+        """判断窗口是否置顶"""
+        result = self.query_topmost(hwnd)
+        return bool(result)
     
     def set_topmost(self, hwnd: int, on: bool) -> bool:
         """设置窗口置顶状态"""

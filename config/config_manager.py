@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 import os
+import shutil
 import sys
 from dataclasses import dataclass, asdict, field
 from typing import Any, Optional, Callable, List, ClassVar
@@ -191,15 +192,48 @@ _config_cache: Optional[AppConfig] = None
 _change_callbacks: list[Callable[[AppConfig], None]] = []
 
 
-def _config_path() -> str:
-    """获取配置文件路径"""
+def user_config_dir() -> str:
+    """每用户可写配置目录。打包版把 config.json 与日志放在这里。"""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "TopMostTool")
+    xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(xdg, "topmost-tool")
+
+
+def _legacy_frozen_config_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "config.json")
+
+
+def _migrate_legacy_frozen_config(new_path: str) -> None:
+    """若新路径尚无配置且 exe 旁仍有旧 config.json，尽力复制过去。"""
+    if os.path.exists(new_path):
+        return
+    old_path = _legacy_frozen_config_path()
+    if not os.path.isfile(old_path):
+        return
+    try:
+        parent = os.path.dirname(new_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        shutil.copy2(old_path, new_path)
+        log.info(f"Migrated config from {old_path} to {new_path}")
+    except Exception as e:
+        log.warning(f"Failed to migrate legacy config from {old_path}: {e}")
+
+
+def _config_path(path: Optional[str] = None) -> str:
+    """获取配置文件路径。传入 path 时原样使用，便于测试指定位置。"""
+    if path:
+        return path
     if getattr(sys, 'frozen', False):
-        base_dir = os.path.dirname(sys.executable)
-    else:
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        parent = os.path.dirname(base_dir)
-        if os.path.exists(os.path.join(parent, 'config.json')):
-            base_dir = parent
+        frozen_path = os.path.join(user_config_dir(), "config.json")
+        _migrate_legacy_frozen_config(frozen_path)
+        return frozen_path
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    parent = os.path.dirname(base_dir)
+    if os.path.exists(os.path.join(parent, 'config.json')):
+        base_dir = parent
     return os.path.join(base_dir, "config.json")
 
 

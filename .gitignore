@@ -53,6 +53,7 @@ coverage.xml
 # Virtual environments
 .env
 .venv
+.venv-linux-build/
 env/
 venv/
 ENV/

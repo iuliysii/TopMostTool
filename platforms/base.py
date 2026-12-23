@@ -40,9 +40,21 @@ class WindowManager(ABC):
             hwnd: 窗口句柄/ID
             
         Returns:
-            True=置顶，False=非置顶
+            True=置顶，False=非置顶（查询失败时也返回 False，保持旧接口）
         """
         pass
+
+    def query_topmost(self, hwnd: int) -> Optional[bool]:
+        """
+        查询窗口是否处于置顶状态。
+
+        Returns:
+            True=置顶，False=非置顶，None=查询失败
+        """
+        try:
+            return bool(self.is_topmost(hwnd))
+        except Exception:
+            return None
     
     @abstractmethod
     def set_topmost(self, hwnd: int, on: bool) -> bool:
