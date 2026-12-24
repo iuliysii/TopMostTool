@@ -3,6 +3,7 @@ config_manager.py  —  配置管理模块
 支持配置验证、批量更新、热重载、类型安全
 """
 
+import errno
 import inspect
 import json
 import logging
@@ -11,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, asdict, field
 from typing import Any, Optional, Callable, List, ClassVar
 
@@ -240,10 +242,45 @@ def _config_path(path: Optional[str] = None) -> str:
     return os.path.join(base_dir, "config.json")
 
 
+_WINDOWS_TRANSIENT_WINERRORS = frozenset({5, 32})  # ACCESS_DENIED, SHARING_VIOLATION
+_IO_RETRY_ATTEMPTS = 9
+_IO_RETRY_BASE_DELAY = 0.01
+_IO_RETRY_MAX_DELAY = 0.08
+
+
+def _is_transient_windows_sharing_error(exc: BaseException) -> bool:
+    """Windows 上并发 replace/read 可能短暂 Access denied / sharing violation。"""
+    if not isinstance(exc, PermissionError):
+        return False
+    winerror = getattr(exc, "winerror", None)
+    if winerror in _WINDOWS_TRANSIENT_WINERRORS:
+        return True
+    return sys.platform == "win32" and getattr(exc, "errno", None) == errno.EACCES
+
+
+def _retry_transient_windows_io(operation):
+    """对 Windows 瞬时共享错误做短退避重试；耗尽后原样抛出。"""
+    delay = _IO_RETRY_BASE_DELAY
+    for attempt in range(_IO_RETRY_ATTEMPTS):
+        try:
+            return operation()
+        except PermissionError as exc:
+            if (
+                not _is_transient_windows_sharing_error(exc)
+                or attempt == _IO_RETRY_ATTEMPTS - 1
+            ):
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, _IO_RETRY_MAX_DELAY)
+
+
 def _read_json_file(path: str):
     """读取配置 JSON。utf-8-sig 兼容带 BOM 的手工编辑文件。"""
-    with open(path, 'r', encoding='utf-8-sig') as f:
-        return json.load(f)
+    def _read():
+        with open(path, 'r', encoding='utf-8-sig') as f:
+            return json.load(f)
+
+    return _retry_transient_windows_io(_read)
 
 
 def _writable_config_path(path: str) -> str:
@@ -314,7 +351,7 @@ def save(config: Optional[AppConfig] = None) -> bool:
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 json.dump(_config_cache.to_dict(), f, indent=2, ensure_ascii=False)
 
-            os.replace(temp_path, path)
+            _retry_transient_windows_io(lambda: os.replace(temp_path, path))
             temp_path = None
 
             log.debug(f"Config saved to: {path}")

@@ -182,6 +182,77 @@ print(fails)
         self.assertEqual(data["hotkey"], "ctrl+f9")
         self.assertEqual(config_manager.load().hotkey, "ctrl+f9")
 
+    def _permission_error(self, winerror):
+        err = PermissionError(13, "Access is denied")
+        err.winerror = winerror
+        err.errno = 13
+        return err
+
+    def test_transient_replace_permission_error_retries_and_succeeds(self):
+        config_manager.save(config_manager.AppConfig(hotkey="ctrl+space"))
+        calls = {"n": 0}
+        real_replace = os.replace
+
+        def flaky_replace(src, dst):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise self._permission_error(5 if calls["n"] == 1 else 32)
+            return real_replace(src, dst)
+
+        with patch("config.config_manager.os.replace", side_effect=flaky_replace), \
+             patch("config.config_manager.time.sleep"):
+            self.assertTrue(config_manager.save(config_manager.AppConfig(hotkey="ctrl+f9")))
+
+        self.assertGreaterEqual(calls["n"], 3)
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["hotkey"], "ctrl+f9")
+        leftovers = [name for name in os.listdir(self.temp_dir) if name.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_persistent_replace_permission_error_exhausts_and_cleans_temp(self):
+        config_manager.save(config_manager.AppConfig(hotkey="ctrl+space"))
+
+        def always_denied(src, dst):
+            raise self._permission_error(5)
+
+        with patch("config.config_manager.os.replace", side_effect=always_denied), \
+             patch("config.config_manager.time.sleep"):
+            self.assertFalse(config_manager.save(config_manager.AppConfig(hotkey="ctrl+f9")))
+
+        with open(self.config_file, "r", encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["hotkey"], "ctrl+space")
+        leftovers = [name for name in os.listdir(self.temp_dir) if name.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_transient_read_permission_error_retries_and_loads(self):
+        payload = {
+            "hotkey": "ctrl+f12",
+            "autostart": False,
+            "notify_on_topmost": True,
+            "language": "zh_CN",
+        }
+        with open(self.config_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+
+        calls = {"n": 0}
+        real_open = open
+
+        def flaky_open(path, *args, **kwargs):
+            if os.path.abspath(path) == os.path.abspath(self.config_file):
+                calls["n"] += 1
+                if calls["n"] < 3:
+                    raise self._permission_error(32)
+            return real_open(path, *args, **kwargs)
+
+        with patch("builtins.open", side_effect=flaky_open), \
+             patch("config.config_manager.time.sleep"):
+            data = config_manager._read_json_file(self.config_file)
+
+        self.assertGreaterEqual(calls["n"], 3)
+        self.assertEqual(data["hotkey"], "ctrl+f12")
+        cfg = config_manager.load()
+        self.assertEqual(cfg.hotkey, "ctrl+f12")
+
 
 class TestTrayDialogSpawnUsesDevNullStdin(unittest.TestCase):
     def test_settings_and_hotkey_subprocess_pass_devnull_stdin(self):
