@@ -132,9 +132,13 @@ except Exception as e:
 def on_hotkey_triggered() -> None:
     """快捷键触发时的处理逻辑（带锁 + 防抖，长按/连按不反复翻转）"""
     global _last_toggle_at
+    if _quit_done:
+        return
     if not _toggle_lock.acquire(blocking=False):
         return
     try:
+        if _quit_done:
+            return
         now = time.monotonic()
         if now - _last_toggle_at < _DEBOUNCE_SECONDS:
             return
@@ -295,16 +299,24 @@ def on_quit() -> None:
             _hotkey_listener.stop()
         except Exception as e:
             log.error(f"停止快捷键监听失败: {e}")
+    # 等正在执行的快捷键回调结束，避免退出清理后又把窗口重新置顶。
+    toggle_locked = _toggle_lock.acquire(timeout=2.0)
+    if not toggle_locked:
+        log.warning("退出时等待快捷键回调超时，继续清理")
     try:
-        on_clear_all()
-    except Exception as e:
-        log.error(f"退出清理置顶窗口失败: {e}")
-    if _window_manager and hasattr(_window_manager, 'close'):
         try:
-            _window_manager.close()
+            on_clear_all()
         except Exception as e:
-            log.error(f"关闭窗口管理器失败: {e}")
-    log.info(t('log.cleanup_done'))
+            log.error(f"退出清理置顶窗口失败: {e}")
+        if _window_manager and hasattr(_window_manager, 'close'):
+            try:
+                _window_manager.close()
+            except Exception as e:
+                log.error(f"关闭窗口管理器失败: {e}")
+        log.info(t('log.cleanup_done'))
+    finally:
+        if toggle_locked:
+            _toggle_lock.release()
 
 
 def on_hotkey_change(new_hotkey: str) -> None:
@@ -406,6 +418,12 @@ def main() -> None:
     
     init_i18n(cfg.language)
     log.info(t('log.starting'))
+
+    if sys.platform == "win32":
+        try:
+            config_manager.refresh_autostart_if_enabled()
+        except Exception as e:
+            log.warning(f"刷新开机自启路径失败: {e}")
     
     try:
         _window_manager = get_window_manager()

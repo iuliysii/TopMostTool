@@ -517,6 +517,21 @@ def set_autostart(enable: bool) -> None:
         raise
 
 
+def refresh_autostart_if_enabled() -> None:
+    """若开机自启已打开，把注册表命令刷新为当前可执行文件路径。
+
+    用户移动或替换 exe 后，旧 Run 值仍指向失效路径，下次开机不会启动。
+    """
+    if sys.platform != "win32":
+        return
+    if not get_autostart():
+        return
+    try:
+        set_autostart(True)
+    except Exception as e:
+        log.warning(f"Failed to refresh autostart path: {e}")
+
+
 def get_autostart() -> bool:
     """检查当前自启状态 (Windows only)"""
     if sys.platform != 'win32':

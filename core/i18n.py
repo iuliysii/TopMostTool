@@ -20,6 +20,7 @@ DEFAULT_LANGUAGE = "zh_CN"
 
 _current_lang: str = DEFAULT_LANGUAGE
 _translations: dict[str, Any] = {}
+_fallback_translations: dict[str, Any] = {}
 _change_callbacks: list[Callable[[str], None]] = []
 
 
@@ -52,6 +53,28 @@ def _load_translations(lang: str) -> dict:
         return {}
 
 
+def _load_translations_or_fallback(language: str) -> tuple[str, dict]:
+    """加载语言文件；缺失或损坏时回退到默认语言，避免界面只显示键名。"""
+    global _fallback_translations
+
+    loaded = _load_translations(language)
+    if language == DEFAULT_LANGUAGE:
+        if loaded:
+            _fallback_translations = loaded
+        return language, loaded or _fallback_translations
+
+    if not _fallback_translations:
+        _fallback_translations = _load_translations(DEFAULT_LANGUAGE)
+
+    if loaded:
+        return language, loaded
+
+    log.warning(
+        f"Language file for '{language}' unavailable, falling back to '{DEFAULT_LANGUAGE}'"
+    )
+    return DEFAULT_LANGUAGE, _fallback_translations
+
+
 def init(language: Optional[str] = None) -> None:
     """
     初始化国际化模块
@@ -68,10 +91,9 @@ def init(language: Optional[str] = None) -> None:
         log.warning(f"Unsupported language '{language}', using default '{DEFAULT_LANGUAGE}'")
         language = DEFAULT_LANGUAGE
     
-    _current_lang = language
-    _translations = _load_translations(language)
+    _current_lang, _translations = _load_translations_or_fallback(language)
     
-    log.info(f"i18n initialized: {language} ({SUPPORTED_LANGUAGES.get(language, language)})")
+    log.info(f"i18n initialized: {_current_lang} ({SUPPORTED_LANGUAGES.get(_current_lang, _current_lang)})")
 
 
 def _detect_system_language() -> str:
@@ -113,12 +135,17 @@ def set_language(lang: str) -> bool:
     
     if lang == _current_lang and _translations:
         return True
+
+    resolved_lang, loaded = _load_translations_or_fallback(lang)
+    if not loaded:
+        log.error(f"Failed to load language '{lang}' and fallback '{DEFAULT_LANGUAGE}'")
+        return False
+
+    _translations = loaded
+    _current_lang = resolved_lang
     
-    _translations = _load_translations(lang)
-    _current_lang = lang
-    
-    log.info(f"Language changed to: {lang}")
-    _notify_change(lang)
+    log.info(f"Language changed to: {resolved_lang}")
+    _notify_change(resolved_lang)
     
     return True
 
@@ -135,13 +162,21 @@ def t(key: str, **kwargs) -> str:
         翻译后的文本
     """
     keys = key.split('.')
-    value = _translations
-    
-    for k in keys:
-        if isinstance(value, dict) and k in value:
-            value = value[k]
-        else:
-            return key
+
+    def _lookup(catalog: dict) -> Any:
+        value: Any = catalog
+        for part in keys:
+            if isinstance(value, dict) and part in value:
+                value = value[part]
+            else:
+                return None
+        return value
+
+    value = _lookup(_translations)
+    if value is None and _fallback_translations and _fallback_translations is not _translations:
+        value = _lookup(_fallback_translations)
+    if value is None:
+        return key
     
     if isinstance(value, str):
         if kwargs:
