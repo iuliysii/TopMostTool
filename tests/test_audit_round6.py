@@ -49,6 +49,20 @@ def _load_module_with_stubs(module_name: str, stubs: dict):
                 delattr(parent_after, attr_name)
 
 
+def _pynput_stubs():
+    """Minimal pynput stand-in so Linux/macOS listener modules import on Windows CI."""
+    pynput = types.ModuleType("pynput")
+    keyboard = types.ModuleType("pynput.keyboard")
+    keyboard.Listener = Mock
+    keyboard.Key = types.SimpleNamespace()
+    keyboard.KeyCode = types.SimpleNamespace()
+    pynput.keyboard = keyboard
+    return {
+        "pynput": pynput,
+        "pynput.keyboard": keyboard,
+    }
+
+
 def _windows_stubs(*, class_name: str, hwnd: int = 777):
     win32con = types.ModuleType("win32con")
     win32con.SWP_NOMOVE = 0x0002
@@ -209,22 +223,24 @@ class TestI18nFallback(unittest.TestCase):
 
 class TestLinuxMacosStartValidatesHotkey(unittest.TestCase):
     def test_linux_start_rejects_invalid_hotkey(self):
-        from platforms.linux.hotkey_listener import LinuxHotkeyListener
-
-        listener = LinuxHotkeyListener()
-        with self.assertRaises(ValueError):
-            listener.start("alt+f4", Mock())
-        self.assertIsNone(listener.hotkey)
-        self.assertIsNone(listener._listener)
+        with _load_module_with_stubs(
+            "platforms.linux.hotkey_listener", _pynput_stubs()
+        ) as mod:
+            listener = mod.LinuxHotkeyListener()
+            with self.assertRaises(ValueError):
+                listener.start("alt+f4", Mock())
+            self.assertIsNone(listener.hotkey)
+            self.assertIsNone(listener._listener)
 
     def test_macos_start_rejects_invalid_hotkey(self):
-        from platforms.macos.hotkey_listener import MacOSHotkeyListener
-
-        listener = MacOSHotkeyListener()
-        with self.assertRaises(ValueError):
-            listener.start("not-a-hotkey", Mock())
-        self.assertIsNone(listener.hotkey)
-        self.assertIsNone(listener._listener)
+        with _load_module_with_stubs(
+            "platforms.macos.hotkey_listener", _pynput_stubs()
+        ) as mod:
+            listener = mod.MacOSHotkeyListener()
+            with self.assertRaises(ValueError):
+                listener.start("not-a-hotkey", Mock())
+            self.assertIsNone(listener.hotkey)
+            self.assertIsNone(listener._listener)
 
 
 class TestAutostartPathRefresh(unittest.TestCase):
@@ -261,6 +277,43 @@ class TestAutostartPathRefresh(unittest.TestCase):
             config_manager.refresh_autostart_if_enabled()
 
         self.assertEqual(written.get("value"), r'"D:\new\TopMostTool.exe"')
+
+    def test_refresh_skips_rewrite_when_run_value_already_current(self):
+        written = {}
+
+        class FakeWinreg:
+            HKEY_CURRENT_USER = object()
+            KEY_ALL_ACCESS = 1
+            KEY_READ = 2
+            REG_SZ = 1
+
+            def OpenKey(self, *args, **kwargs):
+                return "key"
+
+            def QueryValueEx(self, key, name):
+                return (r'"D:\new\TopMostTool.exe"', self.REG_SZ)
+
+            def SetValueEx(self, key, name, reserved, typ, value):
+                written["value"] = value
+
+            def DeleteValue(self, key, name):
+                raise AssertionError("should not disable autostart")
+
+            def CloseKey(self, key):
+                pass
+
+        fake = FakeWinreg()
+        with patch.object(config_manager.sys, "platform", "win32"), \
+             patch.object(config_manager, "winreg", fake, create=True), \
+             patch.object(config_manager, "update", return_value=True) as updater, \
+             patch.object(config_manager, "set_autostart") as setter, \
+             patch.object(config_manager.sys, "frozen", True, create=True), \
+             patch.object(config_manager.sys, "executable", r"D:\new\TopMostTool.exe"):
+            config_manager.refresh_autostart_if_enabled()
+
+        setter.assert_not_called()
+        updater.assert_not_called()
+        self.assertEqual(written, {})
 
     def test_refresh_is_noop_off_windows(self):
         with patch.object(config_manager.sys, "platform", "linux"), \
