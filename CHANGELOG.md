@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- 打包 `--noconsole` 后设置/快捷键对话框子进程在 `sys.stdout is None` 时仍把 JSON 结果写回父进程管道；托盘启动对话框时显式使用 `stdin=DEVNULL`，避免窗口化进程继承无效标准输入。原先 `print()` 会静默丢弃结果，托盘把已关闭的对话框当成打开失败，快捷键修改也不会热更新。
+- 配置保存改为每写一次使用独立临时文件并加进程内锁，避免设置子进程与托盘同时落盘时争用 `config.json.tmp` 导致保存失败。读取兼容 UTF-8 BOM；若 `config.json` 是符号链接，写入真实目标并保留链接。Windows 上并发 `os.replace` / 读配置遇到短暂 `WinError 5/32` 或 `EACCES` 时短退避重试，真正无权限时仍失败并清理临时文件。
 - 托盘图标、标题、菜单和通知改为串行更新：热键回调线程、菜单工作线程和配置回调不再并发改 `pystray` 状态；macOS 在托盘循环启动后把这些更新派发回主线程。`stop()` 不持有该锁，避免和菜单回调互相等待。
 - Linux 在仅有 `WAYLAND_DISPLAY`、没有 `DISPLAY` 时，启动失败会明确说明需要 X11/XWayland，而不再落到 `Bad display name ""` 或导入期 traceback。有 `DISPLAY` 的 XWayland 会话不受影响。
 - 模块导入失败时 `_startup_failure` 不再因为 `_hotkey_listener` 尚未赋值而二次抛出 `NameError`，无显示环境也能打出可读错误。

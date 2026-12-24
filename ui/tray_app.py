@@ -314,8 +314,10 @@ class TrayApp:
                 before_hotkey = config_manager.get().hotkey
                 res = subprocess.run(
                     self._dialog_command("settings"),
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
                     cwd=ROOT_DIR,
                 )
                 if res.returncode != 0:
@@ -350,8 +352,10 @@ class TrayApp:
             try:
                 res = subprocess.run(
                     self._dialog_command("hotkey", config_manager.get().hotkey),
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
                     cwd=ROOT_DIR,
                 )
                 if res.returncode != 0:
