@@ -93,6 +93,11 @@ class MacOSWindowManager(WindowManager):
         try:
             window_info = self._lookup_window_info(hwnd)
             if window_info is None:
+                # 窗口列表为空更像查询失败，不能当成“明确未置顶”
+                options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
+                window_list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
+                if not window_list:
+                    return None
                 return False
 
             window_level = window_info.get('kCGWindowLayer', 0)
@@ -119,7 +124,8 @@ class MacOSWindowManager(WindowManager):
         return hwnd  # macOS 以 pid 作为 hwnd
 
     def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
-        return self._get_window_info(hwnd) is not None
+        # 查询异常向上抛出，避免把瞬时失败当成窗口已消失
+        return self._lookup_window_info(hwnd) is not None
 
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""

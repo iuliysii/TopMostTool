@@ -144,7 +144,13 @@ class WindowsWindowManager(WindowManager):
                 return False
             win32gui.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, SWP_FLAGS)
             # 回读验证：SetWindowPos 不报错不等于生效（权限/UIPI 会静默失败）
-            actual = self.is_topmost(hwnd)
+            actual = self.query_topmost(hwnd)
+            if actual is None:
+                # 操作已发出但回读失败：报成功并纳入受管，避免窗口已置顶却无法从托盘取消
+                log.warning(
+                    f"{action}后无法回读置顶状态，按操作已发出处理: hwnd={hwnd} title={title!r}"
+                )
+                return True
             if actual != on:
                 log.warning(f"{action}未生效: hwnd={hwnd} title={title!r} actual_topmost={actual}")
                 if on and not self._is_admin:
@@ -176,13 +182,19 @@ class WindowsWindowManager(WindowManager):
             return 0
 
     def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
-        try:
-            if not hwnd or not win32gui.IsWindow(hwnd):
-                return False
-        except Exception:
+        if not hwnd:
+            return False
+        # 查询异常向上抛出，由 prune / 取消置顶路径按“未知”保留记录
+        if not win32gui.IsWindow(hwnd):
             return False
         if pid:
-            return self.get_window_pid(hwnd) == pid
+            try:
+                _, current_pid = win32process.GetWindowThreadProcessId(hwnd)
+            except Exception:
+                raise
+            # pid 读不到时不能当成句柄复用，否则会丢掉仍存活的受管窗口
+            if current_pid and current_pid != pid:
+                return False
         return True
 
     def get_topmost_windows(self) -> List[dict]:

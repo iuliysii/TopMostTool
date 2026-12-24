@@ -3,6 +3,7 @@ app_state.py  —  应用状态管理模块
 使用单例模式管理全局状态，替代分散的全局变量
 """
 
+import logging
 import threading
 from typing import Callable, Optional
 
@@ -51,8 +52,14 @@ class AppState:
             for hwnd, pid in list(self._managed_hwnds.items()):
                 try:
                     valid = is_valid(hwnd, pid)
-                except Exception:
-                    valid = False
+                except Exception as e:
+                    # 查询失败时保留记录，避免瞬时错误把仍置顶的窗口从托盘里抹掉
+                    logging.getLogger(__name__).warning(
+                        f"prune: 校验窗口有效性失败，保留记录 hwnd={hwnd}: {e}"
+                    )
+                    continue
+                if valid is None:
+                    continue
                 if not valid:
                     del self._managed_hwnds[hwnd]
                     removed.append(hwnd)
@@ -117,7 +124,6 @@ class AppState:
                 has_topmost = self.has_topmost()
                 self._on_state_changed(has_topmost)
             except Exception as e:
-                import logging
                 logging.getLogger(__name__).error(f"State change callback error: {e}")
 
 
