@@ -80,7 +80,9 @@ class WindowManager(ABC):
         Returns:
             切换后的置顶状态，操作失败时返回 None
         """
-        current = self.is_topmost(hwnd)
+        current = self.query_topmost(hwnd)
+        if current is None:
+            return None
         target = not current
         if not self.set_topmost(hwnd, target):
             return None

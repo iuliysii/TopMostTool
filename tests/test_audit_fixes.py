@@ -83,6 +83,9 @@ def test_single_instance_lock():
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     os.close(fd)
     single_instance.release()
+    lock_path = single_instance._LOCK_FILE
+    assert lock_path != os.path.join(__import__("tempfile").gettempdir(), "topmost-tool.lock")
+    assert lock_path.endswith("topmost-tool.lock") or os.path.basename(lock_path).startswith("topmost-tool-")
 
 
 def test_wheel_includes_entry_and_resources():

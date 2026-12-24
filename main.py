@@ -168,6 +168,8 @@ def on_unpin_window(hwnd: int) -> None:
             state.tray_ref.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'), force=True)
     except Exception as e:
         log.error(f"on_unpin_window 失败 (hwnd={hwnd}): {e}")
+        if state.tray_ref:
+            state.tray_ref.notify(t('notifications.unpin_failed'), '', force=True)
 
 
 def on_clear_all() -> None:
@@ -322,7 +324,7 @@ def main() -> None:
         log.info(t('log.hotkey_started', hotkey=hotkey.upper()))
     except Exception as e:
         log.error(f"快捷键监听启动失败: {e}")
-        sys.exit(1)
+        _startup_failure(e)
     
     state = get_state()
     

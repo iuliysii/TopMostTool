@@ -55,6 +55,13 @@ def _linux_stubs():
     xlib = types.ModuleType("Xlib")
     xlib.X = types.SimpleNamespace()
     xlib.display = types.SimpleNamespace(Display=Mock)
+    xlib_error = types.ModuleType("Xlib.error")
+
+    class BadWindow(Exception):
+        pass
+
+    xlib_error.BadWindow = BadWindow
+    xlib.error = xlib_error
     protocol = types.ModuleType("Xlib.protocol")
     event = types.ModuleType("Xlib.protocol.event")
     protocol.event = event
@@ -62,6 +69,7 @@ def _linux_stubs():
     ewmh_mod.EWMH = Mock
     return {
         "Xlib": xlib,
+        "Xlib.error": xlib_error,
         "Xlib.protocol": protocol,
         "Xlib.protocol.event": event,
         "ewmh": ewmh_mod,

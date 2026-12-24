@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- Windows 单实例互斥体改用 `use_last_error` 读取 `CreateMutexW` 的 `ERROR_ALREADY_EXISTS`，并声明 64 位句柄类型，避免第二实例检测失效导致两个进程的全局快捷键互相抵消。
+- POSIX 单实例锁改到每用户配置目录（失败时回退到带 uid 的临时文件），不再使用全局 `/tmp/topmost-tool.lock`，避免多用户互相挡住启动。
+- `toggle_topmost` 改为先走 `query_topmost()`：查询失败返回 `None` 时不再把失败折叠成“未置顶”后误执行置顶。
+- Windows / Linux 置顶回读失败时，若设置操作已发出则按成功处理并纳入受管，避免窗口已置顶却无法从托盘取消。
+- 窗口有效性查询失败不再当成句柄失效：`prune` 在校验抛错或结果未知时保留受管记录；Windows / Linux / macOS 的 `is_window_valid` 仅在确认窗口消失或 pid 明确不符时返回 `False`。
+- Linux 前台窗口排除桌面、面板、通知、启动画面以及本进程窗口，避免快捷键误置顶系统窗口（与 Windows 既有过滤对齐）。
+- 快捷键监听启动失败改为走启动失败提示，打包无控制台时不再静默退出。
+- 托盘取消单个置顶遇到未预期异常时向用户发送失败通知。
+
 ## [1.2.19] - 2026-12-23
 
 ### Fixed

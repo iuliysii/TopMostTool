@@ -5,6 +5,7 @@ Linux 窗口管理器
 """
 
 import logging
+import os
 import threading
 import time
 from typing import List, Optional
@@ -13,6 +14,7 @@ from platforms.base import WindowManager
 
 try:
     from Xlib import X, display
+    from Xlib.error import BadWindow
     from Xlib.protocol import event
     from ewmh import EWMH
 except ImportError as e:
@@ -28,6 +30,12 @@ log = logging.getLogger(__name__)
 # Window managers apply _NET_WM_STATE asynchronously (about 2 ms on openbox).
 _WM_STATE_POLL_TIMEOUT = 0.3
 _WM_STATE_POLL_INTERVAL = 0.01
+_EXCLUDED_WINDOW_TYPES = frozenset({
+    "_NET_WM_WINDOW_TYPE_DESKTOP",
+    "_NET_WM_WINDOW_TYPE_DOCK",
+    "_NET_WM_WINDOW_TYPE_NOTIFICATION",
+    "_NET_WM_WINDOW_TYPE_SPLASH",
+})
 
 
 class LinuxWindowManager(WindowManager):
@@ -65,8 +73,28 @@ class LinuxWindowManager(WindowManager):
         except Exception:
             return 0
     
+    def _excluded_window_reason(self, window) -> Optional[str]:
+        """判断活动窗口是否应排除。查不清时保守放行，避免误杀正常窗口。"""
+        try:
+            types = self._ewmh.getWmWindowType(window, str=True) or []
+        except Exception as e:
+            log.warning(f"获取窗口类型失败，保守放行类型检查 wid={getattr(window, 'id', '?')}: {e}")
+            types = []
+        for window_type in types:
+            if window_type in _EXCLUDED_WINDOW_TYPES:
+                return f"系统窗口({window_type})"
+
+        try:
+            pid = self._get_window_pid(window)
+        except Exception as e:
+            log.warning(f"获取窗口进程 PID 失败，保守放行进程检查 wid={getattr(window, 'id', '?')}: {e}")
+            pid = 0
+        if pid and pid == os.getpid():
+            return f"本进程窗口(pid={pid})"
+        return None
+
     def get_foreground_window(self) -> tuple[int, str]:
-        """获取当前焦点窗口"""
+        """获取当前焦点窗口（排除桌面/面板/通知及本进程窗口）"""
         with self._lock:
             try:
                 window = self._ewmh.getActiveWindow()
@@ -76,6 +104,12 @@ class LinuxWindowManager(WindowManager):
                 
                 window_id = window.id
                 title = self._get_window_title(window)
+                reason = self._excluded_window_reason(window)
+                if reason is not None:
+                    log.warning(
+                        f"忽略受排除的前台窗口 [{reason}]: wid={window_id}  title={title!r}"
+                    )
+                    return 0, ""
                 
                 log.info(f"当前焦点窗口: wid={window_id}  title={title!r}")
                 return window_id, title
@@ -131,7 +165,13 @@ class LinuxWindowManager(WindowManager):
                         self._ewmh.display.flush()
                 
                 # 回读验证：WM 异步应用 _NET_WM_STATE，立即回读可能仍是旧状态
-                actual = self._wait_for_above(window, on)
+                try:
+                    actual = self._wait_for_above(window, on)
+                except Exception as e:
+                    log.warning(
+                        f"{action}后无法回读置顶状态，按操作已发出处理: wid={hwnd} title={title!r}: {e}"
+                    )
+                    return True
                 if actual != on:
                     log.warning(f"{action}未生效: wid={hwnd} title={title!r} actual_above={actual}")
                     return False
@@ -153,15 +193,20 @@ class LinuxWindowManager(WindowManager):
         if not hwnd:
             return False
         with self._lock:
+            if getattr(self, "_display", None) is None:
+                raise RuntimeError("X11 display is closed")
             try:
                 window = self._display.create_resource_object('window', hwnd)
                 # 读属性验证窗口还存在（已销毁会抛 BadWindow）
                 window.get_attributes()
-                if pid:
-                    return self._get_window_pid(window) == pid
-                return True
-            except Exception:
+            except BadWindow:
                 return False
+            if pid:
+                current_pid = self._get_window_pid(window)
+                # pid 读不到时不能当成句柄复用
+                if current_pid and current_pid != pid:
+                    return False
+            return True
 
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""
