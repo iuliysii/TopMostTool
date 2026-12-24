@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.20] - 2026-12-24
 
 ### Fixed
 - Windows 单实例互斥体改用 `use_last_error` 读取 `CreateMutexW` 的 `ERROR_ALREADY_EXISTS`，并声明 64 位句柄类型，避免第二实例检测失效导致两个进程的全局快捷键互相抵消。

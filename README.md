@@ -126,7 +126,7 @@ python main.py
   "autostart": false,
   "notify_on_topmost": true,
   "language": "zh_CN",
-  "version": "1.2.19"
+  "version": "1.2.20"
 }
 ```
 
