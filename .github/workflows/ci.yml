@@ -105,16 +105,29 @@ jobs:
         run: pytest tests/ -v --tb=short
 
   # Hosted macOS arm64 runners have been cancelling queued jobs after ~15 minutes
-  # ("not acquired by Runner of type hosted"). One runner covering 3.10-3.12 keeps
-  # macOS coverage without requesting three scarce machines at once.
-  # On a v* tag or macos-only/all release rebuild, this same job also builds and
-  # uploads TopMostTool-macOS so a second scarce runner is never queued.
-  # This job must fail loudly if it cannot acquire a runner so CI reports that
-  # macOS did not run; Windows/Linux builds no longer wait on it.
+  # ("not acquired by Runner of type hosted") with runner="" and zero steps.
+  # continue-on-error does not apply to that cancellation, and timeout-minutes
+  # does not count queue time, so a queued macos-15 job still fails the run.
+  #
+  # Pull requests therefore do not queue a hosted macOS runner. Windows/Ubuntu
+  # jobs still run the full pytest suite, including stubbed macOS coverage.
+  # Real macos-15 tests stay enabled on push to main, v* tags, and
+  # workflow_dispatch, and still fail the run on test failure or queue timeout
+  # so a macOS code regression is never marked green.
+  # One runner covering 3.10-3.12 keeps macOS coverage without requesting three
+  # scarce machines at once. On a v* tag or macos-only/all release rebuild,
+  # this same job also builds and uploads TopMostTool-macOS.
   test-macos:
     name: Test (${{ inputs.macos_runner || 'macos-15' }})
-    if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos-only'
+    if: >-
+      inputs.platforms == 'macos-only'
+      || (
+        (inputs.platforms == '' || inputs.platforms == 'all')
+        && github.event_name != 'pull_request'
+      )
     runs-on: ${{ inputs.macos_runner || 'macos-15' }}
+    # Applies only after a runner is acquired; queue wait is a platform limit.
+    timeout-minutes: 25
     outputs:
       # success only when the release artifact was built and uploaded.
       built_macos: ${{ steps.upload-macos.outcome }}

@@ -55,12 +55,17 @@ class WindowsHotkeyListener(HotkeyListener):
     
     def start(self, hotkey: str, callback: Callable) -> None:
         """启动监听。注册同步执行，失败抛错（不再在线程里被吞）。"""
+        from config.config_manager import validate_hotkey
+
+        normalized = _normalize_hotkey(hotkey)
+        if not validate_hotkey(normalized):
+            raise ValueError(f"无效快捷键: {hotkey!r}")
         with self._lock:
             if self._hook is not None:
                 log.warning("HotkeyListener 已在运行，请先调用 stop()")
                 return
 
-            self._hotkey = _normalize_hotkey(hotkey)
+            self._hotkey = normalized
             self._callback = callback
             self._stop_event.clear()
             try:
@@ -83,7 +88,12 @@ class WindowsHotkeyListener(HotkeyListener):
     
     def update_hotkey(self, new_hotkey: str) -> None:
         """热更新快捷键。先注册新键、成功后才注销旧键；失败回滚并抛错。"""
-        new_hotkey = _normalize_hotkey(new_hotkey)
+        from config.config_manager import validate_hotkey
+
+        normalized = _normalize_hotkey(new_hotkey)
+        if not validate_hotkey(normalized):
+            raise ValueError(f"无效快捷键: {new_hotkey!r}（保留旧快捷键）")
+        new_hotkey = normalized
         with self._lock:
             old = self._hotkey
             old_hook = self._hook
@@ -103,7 +113,20 @@ class WindowsHotkeyListener(HotkeyListener):
                 try:
                     keyboard.remove_hotkey(old_hook)
                 except Exception as e:
-                    log.debug(f"注销旧快捷键时忽略异常 {old!r}: {e}")
+                    # 旧钩子没卸掉时必须撤回新钩子，否则新旧快捷键会同时生效
+                    try:
+                        if new_hook is not None:
+                            keyboard.remove_hotkey(new_hook)
+                    except Exception as rollback_error:
+                        log.error(
+                            f"回滚新快捷键钩子失败 {new_hotkey!r}: {rollback_error}"
+                        )
+                    self._hotkey = old
+                    self._hook = old_hook
+                    log.error(
+                        f"注销旧快捷键失败，已回滚为 {old!r}: {e}"
+                    )
+                    raise
             self._hook = new_hook
         log.info(f"快捷键已更新: {old!r} → {new_hotkey!r}")
     

@@ -24,8 +24,25 @@ def _display_available() -> bool:
     return True
 
 
+def _cleanup_runtime() -> None:
+    """启动失败或退出时释放快捷键钩子和窗口管理器连接。可重复调用。"""
+    global _hotkey_listener, _window_manager
+    if _hotkey_listener:
+        try:
+            _hotkey_listener.stop()
+        except Exception as e:
+            log.error(f"停止快捷键监听失败: {e}")
+        _hotkey_listener = None
+    if _window_manager and hasattr(_window_manager, "close"):
+        try:
+            _window_manager.close()
+        except Exception as e:
+            log.error(f"关闭窗口管理器失败: {e}")
+
+
 def _startup_failure(exc: BaseException, *, missing_deps: bool = False) -> None:
     """启动失败时记日志、打印可读信息，有显示时再尽力弹窗，避免 PyInstaller 裸 traceback。"""
+    _cleanup_runtime()
     log.error(f"启动失败: {exc}")
     if missing_deps:
         log.error("请确认已安装依赖：pip install -r requirements.txt")
@@ -138,6 +155,15 @@ def on_unpin_window(hwnd: int) -> None:
         log.warning(f"on_unpin_window: hwnd={hwnd} 不是本工具置顶的窗口，拒绝操作")
         return
     pid = managed[hwnd]
+    if not pid:
+        try:
+            refreshed = _window_manager.get_window_pid(hwnd)
+        except Exception as e:
+            log.warning(f"on_unpin_window: 补读 pid 失败 hwnd={hwnd}: {e}")
+            refreshed = 0
+        if refreshed:
+            pid = refreshed
+            state.add_hwnd(hwnd, pid)
     try:
         valid = _window_manager.is_window_valid(hwnd, pid)
     except Exception as e:

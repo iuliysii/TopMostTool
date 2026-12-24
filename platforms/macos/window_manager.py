@@ -125,7 +125,17 @@ class MacOSWindowManager(WindowManager):
 
     def is_window_valid(self, hwnd: int, pid: int = 0) -> bool:
         # 查询异常向上抛出，避免把瞬时失败当成窗口已消失
-        return self._lookup_window_info(hwnd) is not None
+        if not hwnd:
+            return False
+        window_info = self._lookup_window_info(hwnd)
+        if window_info is not None:
+            return True
+        # 空列表更像权限/查询失败，不能当成该 pid 已退出
+        options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
+        window_list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
+        if not window_list:
+            raise RuntimeError("CGWindowListCopyWindowInfo returned no windows")
+        return False
 
     def get_topmost_windows(self) -> List[dict]:
         """获取所有置顶窗口"""

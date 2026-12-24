@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Windows 热更新快捷键时若注销旧钩子失败，会撤回新钩子并回滚为旧快捷键，避免新旧组合同时生效。启动与热更新也会先走 `validate_hotkey`，与 macOS / Linux 监听器一致。
+- 启动失败路径会停止已启动的快捷键监听并关闭窗口管理器（含 Linux X11 Display），避免进程退出前泄漏钩子或显示连接。
+- macOS `is_window_valid` 在 `CGWindowListCopyWindowInfo` 返回空列表时改为抛错，不再把查询失败当成窗口已消失。
+- Linux `set_topmost` 在轮询 `_NET_WM_STATE` 期间不再长时间持有 X11 锁，避免托盘查询和前台窗口读取被堵住最多约 300 ms。
+- 托盘取消置顶时若受管记录的 pid 为 0，会先补读窗口 pid 再做句柄复用校验。
+- GitHub Actions：Pull Request 不再排队托管 `macos-15` 任务，避免 runner 15 分钟未分配就被平台取消、从而拖红 PR 检查。`main` 推送、`v*` tag 与 `workflow_dispatch` 仍运行真实 macOS 测试；macOS 代码失败或队列超时仍会使该次运行失败。Windows / Ubuntu 任务继续跑完整 pytest（含 stub 的 macOS 覆盖）。
 - Windows 单实例互斥体改用 `use_last_error` 读取 `CreateMutexW` 的 `ERROR_ALREADY_EXISTS`，并声明 64 位句柄类型，避免第二实例检测失效导致两个进程的全局快捷键互相抵消。
 - POSIX 单实例锁改到每用户配置目录（失败时回退到带 uid 的临时文件），不再使用全局 `/tmp/topmost-tool.lock`，避免多用户互相挡住启动。
 - `toggle_topmost` 改为先走 `query_topmost()`：查询失败返回 `None` 时不再把失败折叠成“未置顶”后误执行置顶。

@@ -122,13 +122,19 @@ class LinuxWindowManager(WindowManager):
         return '_NET_WM_STATE_ABOVE' in states
 
     def _wait_for_above(self, window, expected: bool) -> bool:
-        """Poll _NET_WM_STATE until it matches expected or the timeout elapses."""
+        """Poll _NET_WM_STATE until it matches expected or the timeout elapses.
+
+        每次回读单独加锁，睡眠期间释放锁，避免 set_topmost 把其它 X11 调用堵住最多约 300 ms。
+        """
         deadline = time.monotonic() + _WM_STATE_POLL_TIMEOUT
-        actual = self._window_is_above(window)
-        while actual != expected and time.monotonic() < deadline:
+        while True:
+            with self._lock:
+                if getattr(self, "_display", None) is None:
+                    raise RuntimeError("X11 display is closed")
+                actual = self._window_is_above(window)
+            if actual == expected or time.monotonic() >= deadline:
+                return actual
             time.sleep(_WM_STATE_POLL_INTERVAL)
-            actual = self._window_is_above(window)
-        return actual
 
     def query_topmost(self, hwnd: int) -> Optional[bool]:
         """查询窗口是否置顶。查询失败返回 None，避免与明确的 False 混淆。"""
@@ -147,14 +153,14 @@ class LinuxWindowManager(WindowManager):
     
     def set_topmost(self, hwnd: int, on: bool) -> bool:
         """设置窗口置顶状态"""
-        with self._lock:
-            try:
+        try:
+            with self._lock:
                 window = self._display.create_resource_object('window', hwnd)
                 title = self._get_window_title(window)
                 action = "置顶" if on else "取消置顶"
-                
+
                 currently_above = self._window_is_above(window)
-                
+
                 if on:
                     if not currently_above:
                         self._ewmh.setWmState(window, 1, '_NET_WM_STATE_ABOVE')
@@ -163,23 +169,24 @@ class LinuxWindowManager(WindowManager):
                     if currently_above:
                         self._ewmh.setWmState(window, 0, '_NET_WM_STATE_ABOVE')
                         self._ewmh.display.flush()
-                
-                # 回读验证：WM 异步应用 _NET_WM_STATE，立即回读可能仍是旧状态
-                try:
-                    actual = self._wait_for_above(window, on)
-                except Exception as e:
-                    log.warning(
-                        f"{action}后无法回读置顶状态，按操作已发出处理: wid={hwnd} title={title!r}: {e}"
-                    )
-                    return True
-                if actual != on:
-                    log.warning(f"{action}未生效: wid={hwnd} title={title!r} actual_above={actual}")
-                    return False
-                log.info(f"{action}成功: wid={hwnd}  title={title!r}")
-                return True
+
+            # 回读验证：WM 异步应用 _NET_WM_STATE，立即回读可能仍是旧状态。
+            # 轮询在锁外进行，避免堵住前台查询和托盘菜单。
+            try:
+                actual = self._wait_for_above(window, on)
             except Exception as e:
-                log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
+                log.warning(
+                    f"{action}后无法回读置顶状态，按操作已发出处理: wid={hwnd} title={title!r}: {e}"
+                )
+                return True
+            if actual != on:
+                log.warning(f"{action}未生效: wid={hwnd} title={title!r} actual_above={actual}")
                 return False
+            log.info(f"{action}成功: wid={hwnd}  title={title!r}")
+            return True
+        except Exception as e:
+            log.error(f"set_topmost 异常 hwnd={hwnd}: {e}")
+            return False
     
     def get_window_pid(self, hwnd: int) -> int:
         with self._lock:
