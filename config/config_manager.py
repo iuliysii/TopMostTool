@@ -9,6 +9,8 @@ import logging
 import os
 import shutil
 import sys
+import tempfile
+import threading
 from dataclasses import dataclass, asdict, field
 from typing import Any, Optional, Callable, List, ClassVar
 
@@ -190,6 +192,7 @@ class AppConfig:
 
 _config_cache: Optional[AppConfig] = None
 _change_callbacks: list[Callable[[AppConfig], None]] = []
+_config_io_lock = threading.RLock()
 
 
 def user_config_dir() -> str:
@@ -237,30 +240,43 @@ def _config_path(path: Optional[str] = None) -> str:
     return os.path.join(base_dir, "config.json")
 
 
+def _read_json_file(path: str):
+    """读取配置 JSON。utf-8-sig 兼容带 BOM 的手工编辑文件。"""
+    with open(path, 'r', encoding='utf-8-sig') as f:
+        return json.load(f)
+
+
+def _writable_config_path(path: str) -> str:
+    """若配置文件是符号链接，写入真实目标，避免 replace 把链接换成普通文件。"""
+    if os.path.islink(path):
+        return os.path.realpath(path)
+    return path
+
+
 def load() -> AppConfig:
     """加载配置，返回 AppConfig 实例"""
     global _config_cache
-    
-    path = _config_path()
-    file_data = {}
-    
-    if os.path.exists(path):
-        try:
-            with open(path, 'r', encoding='utf-8') as f:
-                file_data = json.load(f)
-            log.debug(f"Config loaded from: {path}")
-        except json.JSONDecodeError as e:
-            log.warning(f"Invalid JSON in config file: {e}")
-        except Exception as e:
-            log.warning(f"Failed to read config file: {e}")
-    
-    _config_cache = AppConfig.from_dict(file_data)
-    warnings = _config_cache.validate_and_fix()
-    
-    for warning in warnings:
-        log.warning(warning)
-    
-    return _config_cache
+
+    with _config_io_lock:
+        path = _config_path()
+        file_data = {}
+
+        if os.path.exists(path):
+            try:
+                file_data = _read_json_file(path)
+                log.debug(f"Config loaded from: {path}")
+            except json.JSONDecodeError as e:
+                log.warning(f"Invalid JSON in config file: {e}")
+            except Exception as e:
+                log.warning(f"Failed to read config file: {e}")
+
+        _config_cache = AppConfig.from_dict(file_data)
+        warnings = _config_cache.validate_and_fix()
+
+        for warning in warnings:
+            log.warning(warning)
+
+        return _config_cache
 
 
 def save(config: Optional[AppConfig] = None) -> bool:
@@ -271,42 +287,46 @@ def save(config: Optional[AppConfig] = None) -> bool:
     """
     global _config_cache
 
-    if config is not None:
-        _config_cache = config
+    with _config_io_lock:
+        if config is not None:
+            _config_cache = config
 
-    if _config_cache is None:
-        return False
-    
-    path = _config_path()
-    parent_dir = os.path.dirname(path)
-    
-    if parent_dir and not os.path.exists(parent_dir):
-        try:
-            os.makedirs(parent_dir, exist_ok=True)
-        except Exception as e:
-            log.error(f"Failed to create config directory: {e}")
+        if _config_cache is None:
             return False
-    
-    temp_path = f"{path}.tmp"
-    try:
-        with open(temp_path, 'w', encoding='utf-8') as f:
-            json.dump(_config_cache.to_dict(), f, indent=2, ensure_ascii=False)
-        
-        if os.path.exists(path):
-            os.replace(temp_path, path)
-        else:
-            os.rename(temp_path, path)
-        
-        log.debug(f"Config saved to: {path}")
-        return True
-    except Exception as e:
-        log.error(f"Failed to save config: {e}")
-        if os.path.exists(temp_path):
+
+        path = _writable_config_path(_config_path())
+        parent_dir = os.path.dirname(path)
+
+        if parent_dir and not os.path.exists(parent_dir):
             try:
-                os.remove(temp_path)
-            except Exception:
-                pass
-        return False
+                os.makedirs(parent_dir, exist_ok=True)
+            except Exception as e:
+                log.error(f"Failed to create config directory: {e}")
+                return False
+
+        temp_path = None
+        try:
+            fd, temp_path = tempfile.mkstemp(
+                prefix=".config.",
+                suffix=".tmp",
+                dir=parent_dir or ".",
+            )
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump(_config_cache.to_dict(), f, indent=2, ensure_ascii=False)
+
+            os.replace(temp_path, path)
+            temp_path = None
+
+            log.debug(f"Config saved to: {path}")
+            return True
+        except Exception as e:
+            log.error(f"Failed to save config: {e}")
+            if temp_path and os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except Exception:
+                    pass
+            return False
 
 
 def get() -> AppConfig:
@@ -323,8 +343,7 @@ def _read_disk_config() -> Optional[AppConfig]:
     if not os.path.exists(path):
         return None
     try:
-        with open(path, 'r', encoding='utf-8') as f:
-            file_data = json.load(f)
+        file_data = _read_json_file(path)
     except json.JSONDecodeError as e:
         log.warning(f"Invalid JSON in config file: {e}")
         return None
@@ -347,6 +366,11 @@ def update(**kwargs) -> bool:
     更新前先从磁盘合并最新配置，避免多进程陈旧缓存整表覆盖其他进程已落盘的改动；
     落盘失败时回滚到合并后的更新前状态且不通知回调，避免运行期用着重启就丢的配置。
     """
+    with _config_io_lock:
+        return _update_locked(**kwargs)
+
+
+def _update_locked(**kwargs) -> bool:
     config = get()
     disk_config = _read_disk_config()
     if disk_config is not None:

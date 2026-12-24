@@ -11,7 +11,39 @@ from config import config_manager
 from core.i18n import init as init_i18n
 
 
+def ensure_stdio_for_ipc() -> None:
+    """打包 --noconsole 时 sys.stdout 为 None，但父进程 capture 的 fd 仍可用。
+
+    print() 在 stdout 为 None 时会静默丢弃内容，托盘进程读到空输出后
+    把成功关闭的对话框当成失败，快捷键修改也会丢失。
+    """
+    for fd, attr, mode in ((0, "stdin", "r"), (1, "stdout", "w"), (2, "stderr", "w")):
+        if getattr(sys, attr) is not None:
+            continue
+        try:
+            stream = os.fdopen(os.dup(fd), mode, encoding="utf-8", errors="replace")
+            setattr(sys, attr, stream)
+        except OSError:
+            if fd != 0:
+                setattr(sys, attr, open(os.devnull, "w", encoding="utf-8"))
+
+
+def emit_dialog_result(payload: dict) -> None:
+    """把对话框结果写到 IPC 通道。优先 stdout，否则直接写 fd 1。"""
+    line = json.dumps(payload) + "\n"
+    stream = sys.stdout
+    if stream is not None:
+        try:
+            stream.write(line)
+            stream.flush()
+            return
+        except Exception:
+            pass
+    os.write(1, line.encode("utf-8"))
+
+
 def main() -> None:
+    ensure_stdio_for_ipc()
     if len(sys.argv) < 2:
         sys.exit(1)
 
@@ -31,14 +63,14 @@ def main() -> None:
             root.destroy()
         except Exception:
             pass
-        print(json.dumps({"hotkey": new_hotkey}))
+        emit_dialog_result({"hotkey": new_hotkey})
     elif mode == "settings":
         before = (config.notify_on_topmost, config.hotkey)
         from ui.settings_window import show_settings_window
         show_settings_window(None, config)
         after_cfg = config_manager.load()
         after = (after_cfg.notify_on_topmost, after_cfg.hotkey)
-        print(json.dumps({"saved": before != after, "hotkey": after_cfg.hotkey}))
+        emit_dialog_result({"saved": before != after, "hotkey": after_cfg.hotkey})
     else:
         sys.exit(1)
 
