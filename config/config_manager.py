@@ -101,7 +101,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.19"
+    version: str = "1.2.20"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
