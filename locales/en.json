@@ -26,7 +26,11 @@
     "hotkey_failed": "Hotkey update failed, previous hotkey kept",
     "dialog_failed": "Could not open the dialog. Check the log for details.",
     "startup_failed": "Failed to start",
-    "startup_failed_detail": "TopMost Tool failed to start: {error}"
+    "startup_failed_detail": "TopMost Tool failed to start: {error}",
+    "already_running": "Already running",
+    "already_running_detail": "TopMost Tool is already running. Use the existing tray icon.",
+    "wayland_requires_x11": "Pure Wayland session detected (WAYLAND_DISPLAY is set but DISPLAY is empty). TopMost Tool requires X11/XWayland. Enable XWayland or start the app in an X11 session.",
+    "display_required": "DISPLAY is not set; TopMost Tool requires an X11 display."
   },
   "settings": {
     "title": "TopMost Tool Settings",

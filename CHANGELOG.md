@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- 托盘图标、标题、菜单和通知改为串行更新：热键回调线程、菜单工作线程和配置回调不再并发改 `pystray` 状态；macOS 在托盘循环启动后把这些更新派发回主线程。`stop()` 不持有该锁，避免和菜单回调互相等待。
+- Linux 在仅有 `WAYLAND_DISPLAY`、没有 `DISPLAY` 时，启动失败会明确说明需要 X11/XWayland，而不再落到 `Bad display name ""` 或导入期 traceback。有 `DISPLAY` 的 XWayland 会话不受影响。
+- 模块导入失败时 `_startup_failure` 不再因为 `_hotkey_listener` 尚未赋值而二次抛出 `NameError`，无显示环境也能打出可读错误。
+- 第二实例启动时除日志外向终端打印提示，有显示时再弹出说明，避免 `--noconsole` 打包版看起来像点击无响应。
 - Windows 热更新快捷键时若注销旧钩子失败，会撤回新钩子并回滚为旧快捷键，避免新旧组合同时生效。启动与热更新也会先走 `validate_hotkey`，与 macOS / Linux 监听器一致。
 - 启动失败路径会停止已启动的快捷键监听并关闭窗口管理器（含 Linux X11 Display），避免进程退出前泄漏钩子或显示连接。
 - macOS `is_window_valid` 在 `CGWindowListCopyWindowInfo` 返回空列表时改为抛错，不再把查询失败当成窗口已消失。

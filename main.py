@@ -16,12 +16,57 @@ from core.i18n import init as init_i18n, t, get_language
 setup_logging()
 log = get_logger("main")
 
+# 必须在导入托盘模块之前就绪：pystray 在 Linux 上导入时就会连 X11，
+# 失败会走 _startup_failure → _cleanup_runtime。
+_window_manager = None
+_hotkey_listener = None
+_quit_done = False
+_toggle_lock = threading.Lock()
+_last_toggle_at = 0.0
+_DEBOUNCE_SECONDS = 0.3
+
+
+def _linux_env(name: str) -> str:
+    return (os.environ.get(name) or "").strip()
+
 
 def _display_available() -> bool:
-    """无显示环境时不要尝试弹 GUI 对话框。"""
+    """无显示环境时不要尝试弹 GUI 对话框。Linux 上 Tk/X11 需要 DISPLAY。"""
     if sys.platform.startswith("linux"):
-        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        return bool(_linux_env("DISPLAY"))
     return True
+
+
+def _linux_missing_x11_message() -> str | None:
+    """纯 Wayland 或未设置 DISPLAY 时返回可读原因；XWayland（有 DISPLAY）返回 None。"""
+    if not sys.platform.startswith("linux"):
+        return None
+    if _linux_env("DISPLAY"):
+        return None
+    try:
+        init_i18n()
+        if _linux_env("WAYLAND_DISPLAY"):
+            message = t("notifications.wayland_requires_x11")
+            if message != "notifications.wayland_requires_x11":
+                return message
+        else:
+            message = t("notifications.display_required")
+            if message != "notifications.display_required":
+                return message
+    except Exception:
+        pass
+    if _linux_env("WAYLAND_DISPLAY"):
+        return (
+            "当前是纯 Wayland 会话（已设置 WAYLAND_DISPLAY，但 DISPLAY 为空）。"
+            "TopMost Tool 需要 X11/XWayland，无法在纯 Wayland 下运行。"
+            "请启用 XWayland，或在 X11 会话中启动。"
+            " / Pure Wayland session detected (WAYLAND_DISPLAY is set but DISPLAY is empty). "
+            "TopMost Tool requires X11/XWayland. Enable XWayland or start the app in an X11 session."
+        )
+    return (
+        "未设置 DISPLAY，TopMost Tool 需要 X11 显示环境。"
+        " / DISPLAY is not set; TopMost Tool requires an X11 display."
+    )
 
 
 def _cleanup_runtime() -> None:
@@ -72,20 +117,16 @@ def _startup_failure(exc: BaseException, *, missing_deps: bool = False) -> None:
     sys.exit(1)
 
 
+_linux_x11_error = _linux_missing_x11_message()
+if _linux_x11_error:
+    _startup_failure(RuntimeError(_linux_x11_error))
+
 try:
     from config import config_manager
     from ui.tray_app import TrayApp
 except Exception as e:
     log.error(f"模块导入失败: {e}")
     _startup_failure(e, missing_deps=isinstance(e, ImportError))
-
-
-_window_manager = None
-_hotkey_listener = None
-_quit_done = False
-_toggle_lock = threading.Lock()
-_last_toggle_at = 0.0
-_DEBOUNCE_SECONDS = 0.3
 
 
 def on_hotkey_triggered() -> None:
@@ -303,6 +344,37 @@ def on_hotkey_change(new_hotkey: str) -> None:
     log.info(f"快捷键已更新为: {new_hotkey.upper()}")
 
 
+def _notify_already_running() -> None:
+    """第二实例退出前给出可见提示，避免 --noconsole 打包版看起来像没点开。"""
+    log.warning("已有 TopMostTool 实例在运行，本次启动退出（防双实例快捷键互抵）")
+    try:
+        init_i18n()
+        title = t("notifications.already_running")
+        message = t("notifications.already_running_detail")
+        if title == "notifications.already_running":
+            raise RuntimeError("i18n unavailable")
+    except Exception:
+        title = "TopMost Tool"
+        message = (
+            "TopMost Tool 已在运行，请使用现有托盘图标。"
+            " / TopMost Tool is already running. Use the existing tray icon."
+        )
+    stream = sys.stderr if sys.stderr is not None else sys.stdout
+    if stream is not None:
+        print(message, file=stream)
+    if _display_available():
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showinfo(title, message)
+            root.destroy()
+        except Exception:
+            pass
+
+
 def main() -> None:
     global _window_manager, _hotkey_listener
 
@@ -316,7 +388,7 @@ def main() -> None:
 
     from core import single_instance
     if not single_instance.acquire():
-        log.warning("已有 TopMostTool 实例在运行，本次启动退出（防双实例快捷键互抵）")
+        _notify_already_running()
         return
 
     try:
