@@ -26,7 +26,11 @@
     "hotkey_failed": "快捷键更新失败，已保留原快捷键",
     "dialog_failed": "无法打开对话框，请查看日志",
     "startup_failed": "启动失败",
-    "startup_failed_detail": "TopMost Tool 启动失败: {error}"
+    "startup_failed_detail": "TopMost Tool 启动失败: {error}",
+    "already_running": "已在运行",
+    "already_running_detail": "TopMost Tool 已在运行，请使用现有托盘图标。",
+    "wayland_requires_x11": "当前是纯 Wayland 会话（已设置 WAYLAND_DISPLAY，但 DISPLAY 为空）。TopMost Tool 需要 X11/XWayland，无法在纯 Wayland 下运行。请启用 XWayland，或在 X11 会话中启动。",
+    "display_required": "未设置 DISPLAY，TopMost Tool 需要 X11 显示环境。"
   },
   "settings": {
     "title": "TopMost Tool 设置",

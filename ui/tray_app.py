@@ -51,6 +51,13 @@ class TrayApp:
         self.on_hotkey_change = on_hotkey_change
         self._window_manager = None
         self._dialog_lock = threading.Lock()
+        # pystray 后端并非全部线程安全：macOS 必须在主线程改 NSStatusItem，
+        # Windows 的 _update_menu 会在调用线程销毁 HMENU。热键线程、菜单工作
+        # 线程和配置回调都会改图标/菜单/通知，这里串行化；托盘循环启动后，
+        # macOS 再派发回 run() 所在线程。RLock 允许菜单生成过程中重入改图标。
+        self._tray_ui_lock = threading.RLock()
+        self._ui_thread_id: Optional[int] = None
+        self._tray_loop_running = False
         
         self._menu_cache: Optional[list] = None
         self._menu_cache_time: float = 0
@@ -240,7 +247,7 @@ class TrayApp:
                     self.notify(t('language.current'), t('settings.save_failed'), force=True)
                     return
                 set_language(lang_code)
-                icon.update_menu()
+                self.update_menu()
             threading.Thread(target=task, daemon=True).start()
         return callback
     
@@ -254,7 +261,7 @@ class TrayApp:
                         from platforms import get_window_manager
                         window_manager = get_window_manager()
                         window_manager.set_topmost(hwnd, False)
-                    icon.update_menu()
+                    self.update_menu()
                 except Exception as e:
                     log.error(f"取消置顶失败 hwnd={hwnd}: {e}")
             threading.Thread(target=task, daemon=True).start()
@@ -264,7 +271,7 @@ class TrayApp:
         if self.on_clear_all:
             def task():
                 self.on_clear_all()
-                icon.update_menu()
+                self.update_menu()
             threading.Thread(target=task, daemon=True).start()
     
     def _on_quit_click(self, icon, item):
@@ -275,7 +282,7 @@ class TrayApp:
             except Exception as e:
                 log.error(f"退出清理回调异常: {e}")
             finally:
-                icon.stop()
+                self.stop()
         threading.Thread(target=task, daemon=True).start()
     
     def _toggle_autostart(self, icon, item):
@@ -283,7 +290,7 @@ class TrayApp:
             try:
                 current = config_manager.get_autostart()
                 config_manager.set_autostart(not current)
-                icon.update_menu()
+                self.update_menu()
             except PermissionError:
                 self.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'), force=True)
             except Exception as e:
@@ -321,7 +328,7 @@ class TrayApp:
                 new_hotkey = data.get("hotkey") or config_manager.get().hotkey
                 if new_hotkey != before_hotkey and self.on_hotkey_change:
                     self.on_hotkey_change(new_hotkey)
-                icon.update_menu()
+                self.update_menu()
             except Exception as e:
                 log.error(f"打开设置窗口失败: {e}")
                 self.notify(t('tray.settings'), t('notifications.dialog_failed'), force=True)
@@ -355,7 +362,7 @@ class TrayApp:
                 new_hotkey = data.get("hotkey")
                 if new_hotkey and self.on_hotkey_change:
                     self.on_hotkey_change(new_hotkey)
-                    icon.update_menu()
+                    self.update_menu()
             except Exception as e:
                 log.error(f"打开快捷键设置失败: {e}")
                 self.notify(t('hotkey_dialog.title'), t('notifications.dialog_failed'), force=True)
@@ -370,19 +377,57 @@ class TrayApp:
     
     def _on_config_changed(self, config: config_manager.AppConfig) -> None:
         try:
-            self.icon.update_menu()
+            self.update_menu()
         except Exception:
             pass
     
     def _on_language_changed(self, lang: str) -> None:
         try:
-            self.icon.title = t('tray.title')
-            self.icon.update_menu()
+            def apply():
+                self.icon.title = t('tray.title')
+                self.icon.update_menu()
+            self._apply_tray_ui(apply)
         except Exception:
             pass
+
+    def _apply_tray_ui(self, fn: Callable[[], None]) -> None:
+        """在串行临界区内执行托盘 UI 操作，必要时派发到托盘线程。
+
+        不在持锁期间同步等待主循环，避免和 pystray 菜单回调或 stop() 互相卡住。
+        测试里通常不调用 run()，此时直接在当前线程执行，保持原有同步语义。
+        """
+        def invoke() -> None:
+            with self._tray_ui_lock:
+                fn()
+
+        ui_tid = self._ui_thread_id
+        if (
+            not self._tray_loop_running
+            or ui_tid is None
+            or threading.get_ident() == ui_tid
+        ):
+            invoke()
+            return
+
+        # AppKit / NSStatusItem 只能在主线程更新；callAfter 异步投递，调用方不等待。
+        if sys.platform == "darwin":
+            try:
+                from PyObjCTools.AppHelper import callAfter
+
+                callAfter(invoke)
+                return
+            except Exception as e:
+                log.debug(f"无法将托盘更新派发到主线程，回退为加锁执行: {e}")
+
+        invoke()
     
     def run(self) -> None:
-        self.icon.run()
+        self._ui_thread_id = threading.get_ident()
+        self._tray_loop_running = True
+        try:
+            self.icon.run()
+        finally:
+            self._tray_loop_running = False
     
     def notify(self, title: str, msg: str, force: bool = False) -> None:
         if not force:
@@ -391,13 +436,15 @@ class TrayApp:
                 return
         
         if self.icon.HAS_NOTIFICATION:
-            self.icon.notify(msg, title)
+            self._apply_tray_ui(lambda: self.icon.notify(msg, title))
     
     def update_icon(self, has_topmost: bool) -> None:
-        self.icon.icon = self.icon_active if has_topmost else self.icon_inactive
+        icon_image = self.icon_active if has_topmost else self.icon_inactive
+        self._apply_tray_ui(lambda: setattr(self.icon, "icon", icon_image))
     
     def stop(self) -> None:
+        # stop() 可能 join 内部线程，不能放进 _tray_ui_lock，否则容易和菜单回调死锁。
         self.icon.stop()
     
     def update_menu(self) -> None:
-        self.icon.update_menu()
+        self._apply_tray_ui(self.icon.update_menu)
