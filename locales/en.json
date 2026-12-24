@@ -25,6 +25,7 @@
     "unsupported_macos": "macOS public APIs cannot pin other apps windows",
     "hotkey_failed": "Hotkey update failed, previous hotkey kept",
     "dialog_failed": "Could not open the dialog. Check the log for details.",
+    "autostart_failed": "Failed to toggle auto-start. Check the log for details.",
     "startup_failed": "Failed to start",
     "startup_failed_detail": "TopMost Tool failed to start: {error}",
     "already_running": "Already running",

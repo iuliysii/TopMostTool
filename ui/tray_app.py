@@ -295,6 +295,8 @@ class TrayApp:
                 self.notify(t('notifications.permission_denied'), t('notifications.run_as_admin'), force=True)
             except Exception as e:
                 log.error(f"切换自启失败: {e}")
+                self.notify(t('tray.autostart'), t('notifications.autostart_failed'), force=True)
+                self.update_menu()
         threading.Thread(target=task, daemon=True).start()
     
     @staticmethod

@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 快捷键监听启动失败改为走启动失败提示，打包无控制台时不再静默退出。
 - 托盘取消单个置顶遇到未预期异常时向用户发送失败通知。
 
+## [1.2.20] - 2026-12-24
+
+### Fixed
+- 托盘切换开机自启遇到非 `PermissionError` 异常时，除记录错误日志外向用户发送强制通知（`notifications.autostart_failed`）并刷新托盘菜单以对齐勾选状态，避免点击后无任何反馈。
+
 ## [1.2.19] - 2026-12-23
 
 ### Fixed

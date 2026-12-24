@@ -25,6 +25,7 @@
     "unsupported_macos": "macOS 公有 API 不支持跨进程置顶其他应用窗口",
     "hotkey_failed": "快捷键更新失败，已保留原快捷键",
     "dialog_failed": "无法打开对话框，请查看日志",
+    "autostart_failed": "切换开机自启失败，请查看日志",
     "startup_failed": "启动失败",
     "startup_failed_detail": "TopMost Tool 启动失败: {error}",
     "already_running": "已在运行",
