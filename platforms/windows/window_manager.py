@@ -28,7 +28,12 @@ HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
 SWP_FLAGS = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
 WS_EX_TOPMOST = win32con.WS_EX_TOPMOST
-_EXCLUDED_WINDOW_CLASSES = frozenset({"Shell_TrayWnd", "Progman", "WorkerW"})
+_EXCLUDED_WINDOW_CLASSES = frozenset({
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Progman",
+    "WorkerW",
+})
 
 
 class WindowsWindowManager(WindowManager):

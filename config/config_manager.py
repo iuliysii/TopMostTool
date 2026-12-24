@@ -480,6 +480,32 @@ def _notify_change(config: AppConfig) -> None:
             log.error(f"Config callback error: {e}")
 
 
+def _autostart_command() -> str:
+    """当前安装对应的开机自启命令，需与注册表 Run 值完全一致。"""
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}"'
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    main_script = os.path.join(project_root, "main.py")
+    return f'"{sys.executable}" "{main_script}"'
+
+
+def _read_autostart_command() -> Optional[str]:
+    """读取已登记的开机自启命令；未启用或读取失败时返回 None。"""
+    if sys.platform != "win32":
+        return None
+    reg_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    key_name = "TopMostTool"
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_path, 0, winreg.KEY_READ)
+        value, _ = winreg.QueryValueEx(key, key_name)
+        winreg.CloseKey(key)
+        return value if isinstance(value, str) else None
+    except FileNotFoundError:
+        return None
+    except Exception:
+        return None
+
+
 def set_autostart(enable: bool) -> None:
     """设置或取消开机自启 (Windows only)"""
     if sys.platform != 'win32':
@@ -488,13 +514,7 @@ def set_autostart(enable: bool) -> None:
     
     reg_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
     key_name = "TopMostTool"
-    
-    if getattr(sys, 'frozen', False):
-        app_path = f'"{sys.executable}"'
-    else:
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        main_script = os.path.join(project_root, "main.py")
-        app_path = f'"{sys.executable}" "{main_script}"'
+    app_path = _autostart_command()
     
     try:
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, reg_path, 0, winreg.KEY_ALL_ACCESS)
@@ -515,6 +535,24 @@ def set_autostart(enable: bool) -> None:
     except Exception as e:
         log.error(f"Failed to set autostart: {e}")
         raise
+
+
+def refresh_autostart_if_enabled() -> None:
+    """若开机自启已打开，把注册表命令刷新为当前可执行文件路径。
+
+    用户移动或替换 exe 后，旧 Run 值仍指向失效路径，下次开机不会启动。
+    """
+    if sys.platform != "win32":
+        return
+    current = _read_autostart_command()
+    if not current:
+        return
+    if current == _autostart_command():
+        return
+    try:
+        set_autostart(True)
+    except Exception as e:
+        log.warning(f"Failed to refresh autostart path: {e}")
 
 
 def get_autostart() -> bool:

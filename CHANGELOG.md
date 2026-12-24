@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Windows 多显示器下副屏任务栏类名是 `Shell_SecondaryTrayWnd`，原先只排除主任务栏 `Shell_TrayWnd`，快捷键可能把副屏任务栏置顶且托盘不好取消。现与主任务栏一并排除。
+- 退出时若快捷键回调仍在执行，清理完成后回调仍可能把窗口重新置顶。现于停止监听后等待进行中的切换结束，并忽略退出后的新触发。
+- 语言文件缺失或损坏时不再把界面键名直接展示给用户，改为回退到默认语言；单条缺失的翻译键也会回退。
+- Linux / macOS 快捷键监听 `start()` 与 Windows 一样先走 `validate_hotkey`，非法组合不再静默进入监听。
+- Windows 开机自启若仍指向已移动的旧 exe 路径，启动时会把 Run 值刷新为当前可执行文件；路径已正确时不再重复写注册表和配置。
+- GitHub Actions：Windows / Ubuntu 测试任务增加 `timeout-minutes: 15`；Linux `apt-get` 增加超时与有限重试，镜像卡住时尽快失败，而不是一直挂起。
 - 打包 `--noconsole` 后设置/快捷键对话框子进程在 `sys.stdout is None` 时仍把 JSON 结果写回父进程管道；托盘启动对话框时显式使用 `stdin=DEVNULL`，避免窗口化进程继承无效标准输入。原先 `print()` 会静默丢弃结果，托盘把已关闭的对话框当成打开失败，快捷键修改也不会热更新。
 - 配置保存改为每写一次使用独立临时文件并加进程内锁，避免设置子进程与托盘同时落盘时争用 `config.json.tmp` 导致保存失败。读取兼容 UTF-8 BOM；若 `config.json` 是符号链接，写入真实目标并保留链接。Windows 上并发 `os.replace` / 读配置遇到短暂 `WinError 5/32` 或 `EACCES` 时短退避重试，真正无权限时仍失败并清理临时文件。
 - 托盘图标、标题、菜单和通知改为串行更新：热键回调线程、菜单工作线程和配置回调不再并发改 `pystray` 状态；macOS 在托盘循环启动后把这些更新派发回主线程。`stop()` 不持有该锁，避免和菜单回调互相等待。

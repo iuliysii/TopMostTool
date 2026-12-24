@@ -51,6 +51,9 @@ jobs:
     # inputs.platforms is empty on push/pull_request.
     if: inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows-linux'
     runs-on: ${{ matrix.os }}
+    # Healthy jobs finish in about a minute. Bound the matrix so a hung apt
+    # mirror or stalled runner cannot sit until the default 6-hour limit.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -86,9 +89,34 @@ jobs:
 
       - name: Install system dependencies (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxtst-dev libayatana-appindicator3-dev xvfb
+          set -euo pipefail
+          retry() {
+            local attempt=1
+            local max_attempts=3
+            local delay=5
+            until "$@"; do
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                echo "Command failed after ${max_attempts} attempts: $*"
+                return 1
+              fi
+              echo "Attempt ${attempt}/${max_attempts} failed: $*"
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+          apt_get() {
+            sudo timeout 90 apt-get \
+              -o Acquire::Retries=3 \
+              -o Acquire::http::Timeout=20 \
+              -o Acquire::https::Timeout=20 \
+              -o Acquire::ftp::Timeout=20 \
+              "$@"
+          }
+          retry apt_get update
+          retry apt_get install -y libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxtst-dev libayatana-appindicator3-dev xvfb
 
       - name: Install Python dependencies
         run: |

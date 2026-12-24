@@ -48,12 +48,17 @@ class LinuxHotkeyListener(HotkeyListener):
     
     def start(self, hotkey: str, callback: Callable) -> None:
         """启动监听"""
+        from config.config_manager import validate_hotkey
+
+        normalized = hotkey.lower().strip()
+        if not validate_hotkey(normalized):
+            raise ValueError(f"无效快捷键: {hotkey!r}")
         with self._lock:
             if self._listener is not None:
                 log.warning("HotkeyListener 已在运行，请先调用 stop()")
                 return
             
-            self._hotkey = hotkey.lower().strip()
+            self._hotkey = normalized
             self._callback = callback
             self._pressed_keys.clear()
             self._hotkey_active = False
