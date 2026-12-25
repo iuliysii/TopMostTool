@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.21] - 2026-12-25
 
 ### Fixed
 - Windows 多显示器下副屏任务栏类名是 `Shell_SecondaryTrayWnd`，原先只排除主任务栏 `Shell_TrayWnd`，快捷键可能把副屏任务栏置顶且托盘不好取消。现与主任务栏一并排除。
@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Linux 前台窗口排除桌面、面板、通知、启动画面以及本进程窗口，避免快捷键误置顶系统窗口（与 Windows 既有过滤对齐）。
 - 快捷键监听启动失败改为走启动失败提示，打包无控制台时不再静默退出。
 - 托盘取消单个置顶遇到未预期异常时向用户发送失败通知。
+- 快捷键录制对话框松开修饰键时未从已录列表移除，导致先后按下再松开的修饰键与后续主键拼成从未同时按下的错误组合并静默保存。现于录制尚未录到主键时，按 keysym 追踪当前按住的修饰键（左右同名修饰键需全部松开才移除），松开后移除并刷新显示，清空后恢复提示文案。
 
 ## [1.2.20] - 2026-12-24
 

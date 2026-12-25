@@ -111,11 +111,13 @@ def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
     
     is_recording = [False]
     recorded_keys = []
+    held_modifiers: dict[str, set[str]] = {}
     modifiers = {'ctrl', 'alt', 'shift', 'win', 'super'}
     
     def start_recording():
         is_recording[0] = True
         recorded_keys.clear()
+        held_modifiers.clear()
         hotkey_var.set(t('hotkey_dialog.press_keys'))
         record_btn.config(text=t('hotkey_dialog.recording'))
         dialog.focus_set()
@@ -128,6 +130,9 @@ def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
         if key is None:
             return
         
+        if key in modifiers:
+            held_modifiers.setdefault(key, set()).add(event.keysym.lower())
+        
         if key not in recorded_keys:
             recorded_keys.append(key)
             hotkey_var.set('+'.join(k.upper() for k in recorded_keys))
@@ -137,9 +142,31 @@ def show_hotkey_dialog(current_hotkey: str, parent=None) -> Optional[str]:
             record_btn.config(text=t('hotkey_dialog.start_recording'))
     
     def on_key_release(event):
-        if is_recording[0] and any(k not in modifiers for k in recorded_keys):
+        if not is_recording[0]:
+            return
+        
+        if any(k not in modifiers for k in recorded_keys):
             is_recording[0] = False
             record_btn.config(text=t('hotkey_dialog.start_recording'))
+            return
+        
+        key = _recorded_key_name(event.keysym)
+        if key not in modifiers:
+            return
+        
+        held = held_modifiers.get(key)
+        if held is not None:
+            held.discard(event.keysym.lower())
+            if held:
+                return
+            del held_modifiers[key]
+        
+        if key in recorded_keys:
+            recorded_keys.remove(key)
+            if recorded_keys:
+                hotkey_var.set('+'.join(k.upper() for k in recorded_keys))
+            else:
+                hotkey_var.set(t('hotkey_dialog.press_keys'))
     
     dialog.bind('<KeyPress>', on_key_press)
     dialog.bind('<KeyRelease>', on_key_release)
