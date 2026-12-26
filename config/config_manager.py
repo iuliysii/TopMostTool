@@ -105,7 +105,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.21"
+    version: str = "1.2.22"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
@@ -237,9 +237,13 @@ def _config_path(path: Optional[str] = None) -> str:
         return frozen_path
     base_dir = os.path.dirname(os.path.abspath(__file__))
     parent = os.path.dirname(base_dir)
-    if os.path.exists(os.path.join(parent, 'config.json')):
-        base_dir = parent
-    return os.path.join(base_dir, "config.json")
+    parent_config = os.path.join(parent, "config.json")
+    if os.path.exists(parent_config):
+        return parent_config
+    local_config = os.path.join(base_dir, "config.json")
+    if os.path.exists(local_config):
+        return local_config
+    return os.path.join(user_config_dir(), "config.json")
 
 
 _WINDOWS_TRANSIENT_WINERRORS = frozenset({5, 32})  # ACCESS_DENIED, SHARING_VIOLATION

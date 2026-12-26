@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.22] - 2026-12-26
+
+### Fixed
+- 修复 `pip` 安装版配置文件默认落到 `site-packages/config/config.json`、系统级安装目录不可写时设置无法保存的问题：`config/config_manager.py` 的 `_config_path()` 在非打包模式下优先使用已存在的父目录 `config.json` 或 `config/config.json`（保留源码运行和老 `pip` 用户已有配置），两处均不存在时回退到每用户配置目录 `user_config_dir()` 下的 `config.json`。
+
 ## [1.2.21] - 2026-12-25
 
 ### Fixed

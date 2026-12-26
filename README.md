@@ -118,7 +118,7 @@ python main.py
 
 ## ⚙️ 配置
 
-源码运行时配置文件位于 `config/config.json`，可直接编辑。打包后的可执行文件把配置写到每用户目录：Windows 为 `%APPDATA%\TopMostTool\config.json`，Linux / macOS 为 `$XDG_CONFIG_HOME/topmost-tool/config.json`（未设置 `XDG_CONFIG_HOME` 时为 `~/.config/topmost-tool/config.json`）。若新路径还没有配置、而旧版曾把 `config.json` 放在可执行文件旁边，启动时会尽力迁移。
+源码运行时配置文件位于 `config/config.json`，可直接编辑。打包后的可执行文件把配置写到每用户目录：Windows 为 `%APPDATA%\TopMostTool\config.json`，Linux / macOS 为 `$XDG_CONFIG_HOME/topmost-tool/config.json`（未设置 `XDG_CONFIG_HOME` 时为 `~/.config/topmost-tool/config.json`）。若新路径还没有配置、而旧版曾把 `config.json` 放在可执行文件旁边，启动时会尽力迁移。通过 `pip` 安装时（以及源码目录下手动删除 `config/config.json` 后），无现成 `config.json` 时也会自动将配置写入上述每用户目录。
 
 ```json
 {
@@ -126,7 +126,7 @@ python main.py
   "autostart": false,
   "notify_on_topmost": true,
   "language": "zh_CN",
-  "version": "1.2.21"
+  "version": "1.2.22"
 }
 ```
 

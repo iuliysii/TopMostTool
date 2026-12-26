@@ -118,7 +118,7 @@ python main.py
 
 ## ⚙️ Configuration
 
-When running from source, the configuration file is `config/config.json`. Frozen executables store it in a per-user directory: `%APPDATA%\TopMostTool\config.json` on Windows, and `$XDG_CONFIG_HOME/topmost-tool/config.json` on Linux / macOS (`~/.config/topmost-tool/config.json` when `XDG_CONFIG_HOME` is unset). If the new file does not exist yet and an older build left `config.json` next to the executable, startup copies it over on a best-effort basis.
+When running from source, the configuration file is `config/config.json`. Frozen executables store it in a per-user directory: `%APPDATA%\TopMostTool\config.json` on Windows, and `$XDG_CONFIG_HOME/topmost-tool/config.json` on Linux / macOS (`~/.config/topmost-tool/config.json` when `XDG_CONFIG_HOME` is unset). If the new file does not exist yet and an older build left `config.json` next to the executable, startup copies it over on a best-effort basis. When installed via `pip` (or if you manually remove `config/config.json` in a source checkout), configuration also falls back to the same per-user directory whenever no existing `config.json` is present.
 
 ```json
 {
@@ -126,7 +126,7 @@ When running from source, the configuration file is `config/config.json`. Frozen
   "autostart": false,
   "notify_on_topmost": true,
   "language": "en",
-  "version": "1.2.21"
+  "version": "1.2.22"
 }
 ```
 
