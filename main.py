@@ -259,6 +259,39 @@ def on_clear_all() -> None:
     count = 0
     failed = 0
     for hwnd in hwnds:
+        managed = state.managed
+        if hwnd not in managed:
+            continue
+        pid = managed[hwnd]
+        if not pid:
+            try:
+                refreshed = _window_manager.get_window_pid(hwnd)
+            except Exception as e:
+                log.warning(f"on_clear_all: 补读 pid 失败 hwnd={hwnd}: {e}")
+                refreshed = 0
+            if refreshed:
+                pid = refreshed
+                state.add_hwnd(hwnd, pid)
+        try:
+            valid = _window_manager.is_window_valid(hwnd, pid)
+        except Exception as e:
+            failed += 1
+            log.warning(
+                f"on_clear_all: 校验窗口有效性异常，跳过操作并保留记录 (hwnd={hwnd}, pid={pid}): {e}"
+            )
+            continue
+        if valid is None:
+            failed += 1
+            log.warning(
+                f"on_clear_all: 校验窗口有效性结果未知，跳过操作并保留记录 (hwnd={hwnd}, pid={pid})"
+            )
+            continue
+        if not valid:
+            state.remove_hwnd(hwnd)
+            log.warning(
+                f"on_clear_all: 窗口已失效或句柄已被复用，仅移除记录不操作 (hwnd={hwnd}, pid={pid})"
+            )
+            continue
         try:
             if _window_manager.set_topmost(hwnd, False):
                 state.remove_hwnd(hwnd)

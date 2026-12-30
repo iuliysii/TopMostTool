@@ -199,6 +199,7 @@ class TestUnpinAndQuitSafety(unittest.TestCase):
             [
                 "listener.stop",
                 ("is_window_valid", 3001, 31),
+                ("is_window_valid", 3001, 31),
                 ("set_topmost", 3001, False),
                 "wm.close",
             ],

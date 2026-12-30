@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.24] - 2026-12-30
+
+### Fixed
+- 修复批量取消置顶及退出清理路径在操作前未逐窗口复核句柄有效性的问题：`main.py` 的 `on_clear_all` 保留开头 `state.prune()` 并在循环内对每个窗口调用 `set_topmost(hwnd, False)` 前即时复核 `is_window_valid(hwnd, pid)`（与 `on_unpin_window` 对齐，从 `state.managed` 取 `pid` 并在 `pid == 0` 时补读）。确认失效（返回 `False`）时仅移除记录、不计失败且不操作；校验抛错或返回 `None`（身份未知）时保留记录、计入失败且不操作；校验通过后再执行取消置顶，避免在校验异常或 `prune` 后句柄被复用时误操作无关窗口。
+
 ## [1.2.23] - 2026-12-29
 
 ### Fixed
