@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.23] - 2026-12-29
+
+### Fixed
+- 将 `win+space`（别名归一同步覆盖 `cmd+space` 与 `super+space`）加入 `config/config_manager.py` 的系统保留快捷键表 `RESERVED_HOTKEYS`，防止录制或配置成全局置顶键后与系统功能冲突（Windows 切换输入法/键盘布局、macOS Spotlight、GNOME 切换输入源）。已将快捷键设为 `win+space`（含 `cmd+space`/`super+space`）的用户在升级后会自动重置为默认快捷键 `ctrl+space`。
+
 ## [1.2.22] - 2026-12-26
 
 ### Fixed

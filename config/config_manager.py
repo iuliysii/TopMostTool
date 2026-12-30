@@ -30,7 +30,9 @@ RESERVED_HOTKEYS = frozenset({
     "ctrl+s", "ctrl+f", "ctrl+p", "ctrl+n", "ctrl+o", "ctrl+w",
     "ctrl+t", "ctrl+r", "ctrl+q", "ctrl+alt+delete", "ctrl+alt+del",
     "ctrl+shift+esc", "ctrl+shift+escape", "win+l", "win+d",
-    "win+e", "win+r", "win+tab", "cmd+q", "cmd+c", "cmd+v",
+    "win+e", "win+r", "win+tab",
+    "win+space",  # Windows 切输入法 / macOS Spotlight / GNOME 切输入源
+    "cmd+q", "cmd+c", "cmd+v",
     "cmd+x", "cmd+z", "cmd+a", "cmd+s", "cmd+tab",
 })
 # alt+space 是 VALID_HOTKEYS 里的历史预设，但它是 Windows 系统菜单键，
@@ -105,7 +107,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.22"
+    version: str = "1.2.23"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
