@@ -107,7 +107,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.24"
+    version: str = "1.2.25"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
@@ -163,6 +163,11 @@ class AppConfig:
         return data
     
     @classmethod
+    def writable_fields(cls) -> frozenset[str]:
+        """可写配置字段白名单（__init__ 参数去掉只读的 version，排除 ClassVar 与方法）。"""
+        return frozenset(inspect.signature(cls).parameters) - {"version"}
+
+    @classmethod
     def from_dict(cls, data: dict) -> 'AppConfig':
         """从字典创建配置，忽略未知字段"""
         if not isinstance(data, dict):
@@ -173,7 +178,7 @@ class AppConfig:
         # VALID_HOTKEYS/VALID_LANGUAGES 传进 __init__ 导致 TypeError，
         # 整个配置被静默丢回默认值。
         # 同时丢弃文件里的旧 version，升级后始终使用当前版本。
-        valid_keys = set(inspect.signature(cls).parameters) - {"version"}
+        valid_keys = cls.writable_fields()
         filtered = {k: v for k, v in data.items() if k in valid_keys}
         # 坏类型直接丢弃回默认值，避免 int/list 等污染后续逻辑崩溃
         defaults = cls()
@@ -415,10 +420,10 @@ def update(**kwargs) -> bool:
 
 def _update_locked(**kwargs) -> bool:
     config = get()
+    writable_keys = AppConfig.writable_fields()
     disk_config = _read_disk_config()
     if disk_config is not None:
-        merge_keys = set(inspect.signature(AppConfig).parameters) - {"version"}
-        for field_name in merge_keys:
+        for field_name in writable_keys:
             setattr(config, field_name, getattr(disk_config, field_name))
 
     changed = False
@@ -426,8 +431,8 @@ def _update_locked(**kwargs) -> bool:
     previous = {}
     
     for key, value in kwargs.items():
-        if not hasattr(config, key):
-            log.warning(f"Unknown config key: {key}")
+        if key not in writable_keys:
+            log.warning(f"Config update rejected: non-writable or unknown key {key!r}")
             rejected = True
             continue
         

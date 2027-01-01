@@ -76,8 +76,8 @@ OPTIONS = {
         'CFBundleName': 'TopMost Tool',
         'CFBundleDisplayName': 'TopMost Tool',
         'CFBundleIdentifier': 'com.topmost.tool',
-        'CFBundleVersion': '1.2.24',
-        'CFBundleShortVersionString': '1.2.24',
+        'CFBundleVersion': '1.2.25',
+        'CFBundleShortVersionString': '1.2.25',
         'NSHighResolutionCapable': True,
         'LSUIElement': True,  # 隐藏 Dock 图标，只显示在菜单栏
         'NSAppleEventsUsageDescription': 'This app needs to control other applications to manage window states.',

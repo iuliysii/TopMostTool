@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.25] - 2026-12-31
+
+### Fixed
+- 修复 `config/config_manager.py` 的 `_update_locked` 仅通过 `hasattr(config, key)` 校验配置键导致 `version`、`VALID_HOTKEYS`/`VALID_LANGUAGES` 等 `ClassVar` 乃至方法名被当作可更新配置项的问题：新增 `AppConfig.writable_fields()` 统一产出可写字段白名单（`hotkey`、`autostart`、`notify_on_topmost`、`language`，与 `from_dict` 及磁盘合并共用同一口径）；白名单外的键一律记录警告、不修改实例属性且返回 `False`，混合调用时合法键照常更新落盘并通知回调，整体仍返回 `False`。
+
 ## [1.2.24] - 2026-12-30
 
 ### Fixed
