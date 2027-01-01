@@ -136,7 +136,7 @@ class LinuxHotkeyListener(HotkeyListener):
                 return 'alt'
             if key_name.startswith('shift'):
                 return 'shift'
-            if key_name in ('cmd', 'super', 'super_l', 'super_r'):
+            if key_name.startswith('cmd') or key_name.startswith('super'):
                 return 'super'
             # pynput 键名带下划线，配置/校验用的是 pageup/pagedown，不对齐永远触发不了
             if key_name in ('page_up', 'page_down'):

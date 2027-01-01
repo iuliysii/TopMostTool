@@ -159,6 +159,12 @@ class TestPynputHotkeyNames(unittest.TestCase):
         self._assert_fires(MacOSHotkeyListener(), "win+t", [Key.cmd, KeyCode.from_char('t')])
         self._assert_fires(MacOSHotkeyListener(), "ctrl+escape", [Key.ctrl, Key.esc])
 
+    def test_linux_right_super_aliases(self):
+        # Xorg 下右 Super 键 pynput 上报 Key.cmd_r，应能触发 super/win 快捷键
+        from platforms.linux.hotkey_listener import LinuxHotkeyListener
+        self._assert_fires(LinuxHotkeyListener(), "super+t", [Key.cmd_r, KeyCode.from_char('t')])
+        self._assert_fires(LinuxHotkeyListener(), "win+t", [Key.cmd_r, KeyCode.from_char('t')])
+
     def test_shift_digit_fires(self):
         # Shift+数字排上报符号字符（! / (），配置写的是数字；
         # 不映射的话 ctrl+shift+1 校验合法却永远触发不了
