@@ -69,13 +69,15 @@ _RESERVED_CANONICAL = frozenset(_canonical_hotkey(h) for h in RESERVED_HOTKEYS)
 def validate_hotkey(hotkey) -> bool:
     """快捷键合法性校验（配置与对话框共用）。
 
-    规则：字符串；至少一个强修饰键（ctrl/alt/win/cmd/super，
+    规则：字符串；按 '+' 拆分后不能含空段；至少一个强修饰键（ctrl/alt/win/cmd/super，
     shift 单独不算——shift+字母就是打字）；恰好一个主键；
     修饰键不重复；不在系统保留组合表内。
     """
     if not isinstance(hotkey, str):
         return False
-    parts = [p.strip() for p in hotkey.lower().strip().split("+") if p.strip()]
+    parts = [p.strip() for p in hotkey.lower().split("+")]
+    if any(not p for p in parts):
+        return False
     if len(parts) < 2 or len(parts) != len(set(parts)):
         return False
     modifiers = [p for p in parts if p in _MODIFIERS]
@@ -107,7 +109,7 @@ class AppConfig:
     autostart: bool = False
     notify_on_topmost: bool = True
     language: str = "zh_CN"
-    version: str = "1.2.26"
+    version: str = "1.2.27"
     
     VALID_HOTKEYS: ClassVar[tuple] = (
         "ctrl+space", "ctrl+f1", "ctrl+f2", "ctrl+f3", "ctrl+f4",
